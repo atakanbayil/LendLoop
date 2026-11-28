@@ -190,3 +190,26 @@ describe("R-2 availability is derived from the open loan (INV-07, D-05)", () => 
     expect(row).toMatchObject({ available: true, phase: "available" });
   });
 });
+
+describe("R-3 an owner can't delete a tool that is still out (INV-06, D-08)", () => {
+  test("an overdue loan blocks deletion", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "approved", start: -10, end: -5 });
+    await expectCode(w.owner.mutation(api.tools.remove, { toolId: w.toolId }), "CONFLICT");
+    const tool = await w.t.run(async (ctx) => ctx.db.get(w.toolId));
+    expect(tool?.active).toBe(true);
+  });
+
+  test("a stranger can't delete it", async () => {
+    const w = await world();
+    await expectCode(w.other.mutation(api.tools.remove, { toolId: w.toolId }), "FORBIDDEN");
+  });
+
+  test("after the return, deletion works and declines pending requests", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "returned", start: -10, end: -5 });
+    const pending = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 2, end: 3 });
+    await w.owner.mutation(api.tools.remove, { toolId: w.toolId });
+    expect(await w.status(pending)).toBe("declined");
+  });
+});
