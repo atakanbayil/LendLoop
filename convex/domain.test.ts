@@ -248,21 +248,16 @@ describe("loan rules", () => {
       role: "admin",
     });
     const today = appToday();
+    // D-01: only the owner marks a loan returned, and only once it has started.
     const loanId = await other.mutation(api.loans.request, {
       toolId,
-      startDate: addDays(today, 1),
+      startDate: today,
       endDate: addDays(today, 2),
     });
     await owner.mutation(api.loans.approve, { loanId });
     await expectCode(other.mutation(api.loans.markReturned, { loanId }), "FORBIDDEN");
+    await expectCode(admin.mutation(api.loans.markReturned, { loanId }), "FORBIDDEN");
     await owner.mutation(api.loans.markReturned, { loanId });
-    const second = await other.mutation(api.loans.request, {
-      toolId,
-      startDate: addDays(today, 3),
-      endDate: addDays(today, 4),
-    });
-    await owner.mutation(api.loans.approve, { loanId: second });
-    await admin.mutation(api.loans.markReturned, { loanId: second });
   });
 
   test("T-RBAC-6 admin.removeListing", async () => {

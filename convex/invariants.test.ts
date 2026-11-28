@@ -285,3 +285,43 @@ describe("R-5 a request whose start date passed is expired before the nightly jo
     await expectCode(w.owner.mutation(api.loans.approve, { loanId }), "INVALID_STATE");
   });
 });
+
+describe("R-6 only the owner marks returned, and only after the start (D-01, F-7)", () => {
+  test("a reservation that has not started can't be marked returned", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 2, end: 3 });
+    await expectCode(w.owner.mutation(api.loans.markReturned, { loanId }), "INVALID_STATE");
+    expect(await w.status(loanId)).toBe("approved");
+  });
+
+  test("an admin can't mark returned", async () => {
+    const w = await world();
+    const { internal } = await import("./_generated/api");
+    const admin = await seedUser(w.t, {
+      id: "user_admin",
+      email: "admin@example.test",
+      first: "Admin",
+      last: "User",
+      svixId: "svix_admin",
+    });
+    await w.t.mutation(internal.users.setRole, { email: "admin@example.test", role: "admin" });
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: -1, end: 1 });
+    await expectCode(admin.mutation(api.loans.markReturned, { loanId }), "FORBIDDEN");
+  });
+
+  test("the owner marks an overdue loan returned", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: -5, end: -2 });
+    await w.owner.mutation(api.loans.markReturned, { loanId });
+    expect(await w.status(loanId)).toBe("returned");
+  });
+
+  test("incoming rows carry the derived phase so the UI can disable the button", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 2, end: 3 });
+    const page = await w.owner.query(api.loans.incoming, {
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+    expect(page.page[0]).toMatchObject({ status: "approved", phase: "reserved" });
+  });
+});
