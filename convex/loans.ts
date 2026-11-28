@@ -6,10 +6,26 @@ import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
 import { appToday, daySpan, isISODate, overlaps } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
-import { busyVerdict, phaseOf } from "./lib/policy";
+import {
+  canApprove,
+  canCancel,
+  canDecline,
+  phaseOf,
+  type Actor,
+  type Verdict,
+} from "./lib/policy";
 import { loanStatus } from "./lib/validators";
 
 type EventType = Doc<"outbox">["type"];
+
+function actorOf(user: Doc<"users">): Actor {
+  return { id: user._id, role: user.role };
+}
+
+/** Turn a refused policy verdict into the same ConvexError shape as fail(). */
+function must(verdict: Verdict) {
+  if (!verdict.ok) fail(verdict.code, verdict.reason);
+}
 
 async function readLoan(ctx: MutationCtx, loanId: Id<"loans">) {
   const loan = await ctx.db.get(loanId);
@@ -157,23 +173,24 @@ export const approve = userMutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
-    if (loan.ownerId !== ctx.user._id) fail("FORBIDDEN");
-    if (loan.status !== "requested") fail("INVALID_STATE");
     const tool = await ctx.db.get(loan.toolId);
-    if (!tool || !tool.active) fail("INVALID_STATE", "This tool is no longer listed");
     const approved = await ctx.db
       .query("loans")
       .withIndex("byToolStatus", (q) =>
         q.eq("toolId", loan.toolId).eq("status", "approved"),
       )
       .take(100);
-    // INV-01: one open loan per tool. Any approved loan, whatever its dates or
-    // phase, blocks a new approval until it is returned or cancelled.
-    const busy = busyVerdict(
-      approved.filter((other) => other._id !== loan._id),
-      appToday(),
+    // One guard for owner, state, date (INV-12, no reliance on the expiry cron)
+    // and INV-01 (any approved loan on the tool blocks a new approval).
+    must(
+      canApprove({
+        actor: actorOf(ctx.user),
+        loan,
+        toolActive: Boolean(tool?.active),
+        otherApproved: approved.filter((other) => other._id !== loan._id),
+        today: appToday(),
+      }),
     );
-    if (busy && !busy.ok) fail(busy.code, busy.reason);
     await patchStatus(
       ctx,
       loan,
@@ -189,8 +206,7 @@ export const decline = userMutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
-    if (loan.ownerId !== ctx.user._id) fail("FORBIDDEN");
-    if (loan.status !== "requested") fail("INVALID_STATE");
+    must(canDecline({ actor: actorOf(ctx.user), loan, today: appToday() }));
     await patchStatus(
       ctx,
       loan,
@@ -206,20 +222,9 @@ export const cancel = userMutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
-    let recipientId: Id<"users">;
-    if (loan.status === "requested") {
-      if (loan.borrowerId !== ctx.user._id) fail("FORBIDDEN");
-      recipientId = loan.ownerId;
-    } else if (loan.status === "approved") {
-      const isParty =
-        loan.borrowerId === ctx.user._id || loan.ownerId === ctx.user._id;
-      if (!isParty) fail("FORBIDDEN");
-      if (!(appToday() < loan.startDate)) fail("INVALID_STATE");
-      recipientId =
-        ctx.user._id === loan.borrowerId ? loan.ownerId : loan.borrowerId;
-    } else {
-      fail("INVALID_STATE");
-    }
+    must(canCancel({ actor: actorOf(ctx.user), loan, today: appToday() }));
+    const recipientId =
+      ctx.user._id === loan.borrowerId ? loan.ownerId : loan.borrowerId;
     await patchStatus(
       ctx,
       loan,
