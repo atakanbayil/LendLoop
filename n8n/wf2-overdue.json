@@ -204,8 +204,8 @@
       "typeVersion": 4.2,
       "position": [2880, 320],
       "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 1000,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "onError": "continueErrorOutput",
       "credentials": { "httpHeaderAuth": { "id": "llNotifier000001", "name": "LendLoop notifier" } }
     },

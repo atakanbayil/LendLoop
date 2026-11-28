@@ -125,9 +125,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [1780, 180],
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 1000,
+      "retryOnFail": false,
       "credentials": { "httpHeaderAuth": { "id": "llNotifier000001", "name": "LendLoop notifier" } }
     },
     {
