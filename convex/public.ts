@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { availabilityOf } from "./lib/availability";
 import { appToday } from "./lib/dates";
 import { publicQuery } from "./lib/functions";
 import { category } from "./lib/validators";
@@ -19,24 +20,15 @@ export const listAvailableTools = publicQuery({
           .withIndex("byActiveCategory", (q) => q.eq("active", true))
           .take(200);
 
-    const approved = await ctx.db
-      .query("loans")
-      .withIndex("byStatusStart", (q) =>
-        q.eq("status", "approved").lte("startDate", today),
-      )
-      .take(500);
-    const onLoan = new Set(
-      approved
-        .filter((loan) => loan.endDate >= today)
-        .map((loan) => loan.toolId),
-    );
-
-    return tools
-      .filter((tool) => !onLoan.has(tool._id))
-      .map((tool) => ({
-        _id: tool._id,
-        name: tool.name,
-        category: tool.category,
-      }));
+    // "Available" means a request could be approved today (D-05). Owner details,
+    // dates and phases stay off the public page (T-1).
+    const rows = [];
+    for (const tool of tools) {
+      const { available } = await availabilityOf(ctx, tool, today);
+      if (available) {
+        rows.push({ _id: tool._id, name: tool.name, category: tool.category });
+      }
+    }
+    return rows;
   },
 });

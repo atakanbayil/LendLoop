@@ -13,6 +13,26 @@ export function categoryLabel(category: string) {
   return categoryLabels[category] ?? category;
 }
 
+// Labels come from the server's derived phase, never from local date math (INV-07).
+function availabilityLabel(
+  available: boolean,
+  phase: string | undefined,
+  from: string | undefined,
+  until: string | undefined,
+) {
+  if (available) return "Available";
+  switch (phase) {
+    case "reserved":
+      return `Reserved ${from} to ${until}`;
+    case "overdue":
+      return `Overdue: was due back ${until}`;
+    case "removed":
+      return "No longer listed";
+    default:
+      return `On loan until ${until}`;
+  }
+}
+
 export function ToolCard({
   name,
   category,
@@ -20,6 +40,8 @@ export function ToolCard({
   ownerName,
   trustedLender,
   available,
+  phase,
+  from,
   until,
   children,
 }: {
@@ -29,6 +51,8 @@ export function ToolCard({
   ownerName?: string;
   trustedLender?: boolean;
   available?: boolean;
+  phase?: "available" | "reserved" | "out" | "overdue" | "removed";
+  from?: string;
   until?: string;
   children?: ReactNode;
 }) {
@@ -46,9 +70,7 @@ export function ToolCard({
         {trustedLender ? <StatusBadge status="trusted" /> : null}
       </div>
       {available !== undefined ? (
-        <p className="mt-2 text-sm">
-          {available ? "Available" : `On loan until ${until}`}
-        </p>
+        <p className="mt-2 text-sm">{availabilityLabel(available, phase, from, until)}</p>
       ) : null}
       {children}
     </article>

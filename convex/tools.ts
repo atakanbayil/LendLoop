@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { declineOpenRequests } from "./loans";
-import { coveringLoan } from "./lib/availability";
+import { availabilityOf } from "./lib/availability";
 import { appToday } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
 import { category, condition } from "./lib/validators";
@@ -30,23 +30,6 @@ async function ownedTool(ctx: MutationCtx & { user: Doc<"users"> }, toolId: Id<"
   return tool;
 }
 
-async function loansCoveringToday(ctx: { db: QueryCtx["db"] }, today: string) {
-  const approved = await ctx.db
-    .query("loans")
-    .withIndex("byStatusStart", (q) =>
-      q.eq("status", "approved").lte("startDate", today),
-    )
-    .take(500);
-  const byTool = new Map<string, Doc<"loans">[]>();
-  for (const loan of approved) {
-    if (loan.endDate < today) continue;
-    const list = byTool.get(loan.toolId) ?? [];
-    list.push(loan);
-    byTool.set(loan.toolId, list);
-  }
-  return byTool;
-}
-
 export const list = userQuery({
   args: { category: v.optional(category) },
   handler: async (ctx, args) => {
@@ -62,7 +45,6 @@ export const list = userQuery({
           .query("tools")
           .withIndex("byActiveCategory", (q) => q.eq("active", true))
           .take(200);
-    const covering = await loansCoveringToday(ctx, today);
     const owners = new Map<string, Doc<"users"> | null>();
     const rows = [];
     for (const tool of tools) {
@@ -70,7 +52,7 @@ export const list = userQuery({
         owners.set(tool.ownerId, await ctx.db.get(tool.ownerId));
       }
       const owner = owners.get(tool.ownerId);
-      const loan = coveringLoan(covering.get(tool._id) ?? [], today);
+      const availability = await availabilityOf(ctx, tool, today);
       rows.push({
         _id: tool._id,
         name: tool.name,
@@ -79,8 +61,7 @@ export const list = userQuery({
         description: tool.description,
         ownerName: owner?.name ?? "Member",
         trustedLender: owner?.trustedLender ?? false,
-        available: !loan,
-        until: loan?.endDate,
+        ...availability,
       });
     }
     return rows;
