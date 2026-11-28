@@ -4,6 +4,7 @@ import type { MutationCtx } from "./_generated/server";
 import { declineOpenRequests } from "./loans";
 import { availabilityOf } from "./lib/availability";
 import { appToday } from "./lib/dates";
+import { canDeleteTool } from "./lib/policy";
 import { fail, userMutation, userQuery } from "./lib/functions";
 import { category, condition } from "./lib/validators";
 
@@ -123,16 +124,20 @@ export const remove = userMutation({
   handler: async (ctx, args) => {
     const tool = await ownedTool(ctx, args.toolId);
     if (!tool.active) return;
-    const today = appToday();
     const approved = await ctx.db
       .query("loans")
       .withIndex("byToolStatus", (q) =>
         q.eq("toolId", tool._id).eq("status", "approved"),
       )
       .take(50);
-    if (approved.some((loan) => loan.endDate >= today)) {
-      fail("CONFLICT", "This tool is still on loan");
-    }
+    // D-08: any approved, unreturned loan (reserved, out or overdue) blocks deletion.
+    const verdict = canDeleteTool({
+      actor: { id: ctx.user._id, role: ctx.user.role },
+      tool,
+      approvedLoans: approved,
+      today: appToday(),
+    });
+    if (!verdict.ok) fail(verdict.code, verdict.reason);
     await ctx.db.patch(tool._id, { active: false });
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
   },
