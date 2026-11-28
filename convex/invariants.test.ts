@@ -213,3 +213,50 @@ describe("R-3 an owner can't delete a tool that is still out (INV-06, D-08)", ()
     expect(await w.status(pending)).toBe("declined");
   });
 });
+
+describe("R-4 admin removal leaves no pending request or future reservation (INV-06)", () => {
+  async function asAdmin(w: Awaited<ReturnType<typeof world>>) {
+    const { internal } = await import("./_generated/api");
+    const admin = await seedUser(w.t, {
+      id: "user_admin",
+      email: "admin@example.test",
+      first: "Admin",
+      last: "User",
+      svixId: "svix_admin",
+    });
+    await w.t.mutation(internal.users.setRole, { email: "admin@example.test", role: "admin" });
+    return admin;
+  }
+
+  test("pending is declined, a reservation is cancelled, a loan that is out stays open", async () => {
+    const w = await world();
+    const admin = await asAdmin(w);
+    const out = await w.insertLoan({ borrower: "user_other", status: "approved", start: -1, end: 1 });
+    const reserved = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 5, end: 6 });
+    const pending = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 8, end: 9 });
+    await admin.mutation(api.admin.removeListing, { toolId: w.toolId, reason: "Unsafe" });
+    expect(await w.status(pending)).toBe("declined");
+    expect(await w.status(reserved)).toBe("cancelled");
+    expect(await w.status(out)).toBe("approved");
+  });
+
+  test("the cancelled borrower is notified", async () => {
+    const w = await world();
+    const admin = await asAdmin(w);
+    const reserved = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 5, end: 6 });
+    await admin.mutation(api.admin.removeListing, { toolId: w.toolId, reason: "Unsafe" });
+    const events = await w.t.run(async (ctx) =>
+      ctx.db.query("outbox").withIndex("byLoan", (q) => q.eq("loanId", reserved)).collect(),
+    );
+    expect(events.map((event) => event.type)).toEqual(["request.cancelled"]);
+    expect(events[0].recipientId).toBe(await w.userId("user_borrower"));
+  });
+
+  test("a user can't call the admin removal", async () => {
+    const w = await world();
+    await expectCode(
+      w.owner.mutation(api.admin.removeListing, { toolId: w.toolId, reason: "x" }),
+      "FORBIDDEN",
+    );
+  });
+});
