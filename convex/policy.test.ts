@@ -91,6 +91,10 @@ describe("T-POL-2 toolPhaseOf", () => {
     expect(toolPhaseOf({ active: true }, closed, START)).toBe("available");
   });
 
+  test("R-8: a deleted owner's tool reads as removed", () => {
+    expect(toolPhaseOf({ active: true, ownerDeleted: true }, [], START)).toBe("removed");
+  });
+
   test("removed wins over any loan", () => {
     expect(toolPhaseOf({ active: false }, approved, START)).toBe("removed");
   });
@@ -156,6 +160,18 @@ describe("T-POL-3 canApprove at day boundaries", () => {
       });
       expect(outcome(verdict)).toBe("FORBIDDEN");
     }
+  });
+
+  test("R-8: a deleted borrower's request can't be approved", () => {
+    const verdict = canApprove({
+      actor: owner,
+      loan: loan("requested"),
+      toolActive: true,
+      borrowerDeleted: true,
+      otherApproved: [],
+      today: START,
+    });
+    expect(verdict).toMatchObject({ ok: false, code: "INVALID_STATE", nextStep: "Decline the request." });
   });
 
   test("removed tool", () => {

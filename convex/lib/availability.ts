@@ -19,9 +19,12 @@ export async function availabilityOf(
   ctx: { db: QueryCtx["db"] },
   tool: Doc<"tools">,
   today: string,
+  owner?: Doc<"users"> | null,
 ): Promise<Availability> {
+  const ownerRow = owner === undefined ? await ctx.db.get(tool.ownerId) : owner;
+  const ownerDeleted = !ownerRow || ownerRow.deletedAt !== undefined;
   const approved = await approvedLoans(ctx, tool._id);
-  const phase = toolPhaseOf(tool, approved, today);
+  const phase = toolPhaseOf({ active: tool.active, ownerDeleted }, approved, today);
   if (phase === "available" || phase === "removed") {
     return { phase, available: phase === "available" };
   }

@@ -130,6 +130,9 @@ export const request = userMutation({
   handler: async (ctx, args) => {
     const tool = await ctx.db.get(args.toolId);
     if (!tool || !tool.active) fail("NOT_FOUND");
+    // R-8: nobody can lend a deleted owner's tool.
+    const owner = await ctx.db.get(tool.ownerId);
+    if (!owner || owner.deletedAt !== undefined) fail("NOT_FOUND");
     if (tool.ownerId === ctx.user._id) {
       fail("INVALID_INPUT", "You can't borrow your own tool");
     }
@@ -175,6 +178,7 @@ export const approve = userMutation({
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
     const tool = await ctx.db.get(loan.toolId);
+    const borrower = await ctx.db.get(loan.borrowerId);
     const approved = await ctx.db
       .query("loans")
       .withIndex("byToolStatus", (q) =>
@@ -188,6 +192,7 @@ export const approve = userMutation({
         actor: actorOf(ctx.user),
         loan,
         toolActive: Boolean(tool?.active),
+        borrowerDeleted: !borrower || borrower.deletedAt !== undefined,
         otherApproved: approved.filter((other) => other._id !== loan._id),
         today: appToday(),
       }),

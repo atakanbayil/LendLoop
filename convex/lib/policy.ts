@@ -80,11 +80,12 @@ function busiest(
  * "available" means a request could be approved today (INV-01).
  */
 export function toolPhaseOf(
-  tool: { active: boolean },
+  tool: { active: boolean; ownerDeleted?: boolean },
   approvedLoans: LoanDates[],
   today: string,
 ): ToolPhase {
-  if (!tool.active) return "removed";
+  // R-8: a deleted owner can't lend, so the tool reads as removed. Derived, no write.
+  if (!tool.active || tool.ownerDeleted) return "removed";
   return busiest(approvedLoans, today)?.phase ?? "available";
 }
 
@@ -155,14 +156,14 @@ export function checkDates(
 
 export function canRequest(args: {
   actor: Actor;
-  tool: { ownerId: string; active: boolean };
+  tool: { ownerId: string; active: boolean; ownerDeleted?: boolean };
   startDate: string;
   endDate: string;
   today: string;
   /** True when the actor already has an open request on this tool for overlapping dates. */
   duplicateOpenRequest: boolean;
 }): Verdict {
-  if (!args.tool.active) {
+  if (!args.tool.active || args.tool.ownerDeleted) {
     return deny("NOT_FOUND", "This listing has been removed.");
   }
   if (args.tool.ownerId === args.actor.id) {
@@ -184,6 +185,8 @@ export function canApprove(args: {
   actor: Actor;
   loan: LoanParties;
   toolActive: boolean;
+  /** R-8: the borrower's account was deleted. */
+  borrowerDeleted?: boolean;
   /** Approved loans of the same tool, excluding this one. */
   otherApproved: LoanDates[];
   today: string;
@@ -199,6 +202,9 @@ export function canApprove(args: {
   }
   if (!args.toolActive) {
     return deny("INVALID_STATE", "This tool is no longer listed.");
+  }
+  if (args.borrowerDeleted) {
+    return deny("INVALID_STATE", "The borrower's account was deleted.", "Decline the request.");
   }
   return busyVerdict(args.otherApproved, args.today) ?? allow;
 }

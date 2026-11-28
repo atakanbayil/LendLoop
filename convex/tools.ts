@@ -53,7 +53,8 @@ export const list = userQuery({
         owners.set(tool.ownerId, await ctx.db.get(tool.ownerId));
       }
       const owner = owners.get(tool.ownerId);
-      const availability = await availabilityOf(ctx, tool, today);
+      const availability = await availabilityOf(ctx, tool, today, owner);
+      if (availability.phase === "removed") continue;
       rows.push({
         _id: tool._id,
         name: tool.name,
