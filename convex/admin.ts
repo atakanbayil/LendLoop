@@ -1,6 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { declineOpenRequests } from "./loans";
+import { cancelReservations, declineOpenRequests } from "./loans";
 import { reenqueue } from "./outbox";
 import { appTimeZone, appToday, minutesOfDay } from "./lib/dates";
 import { adminMutation, adminQuery, fail } from "./lib/functions";
@@ -56,6 +56,7 @@ export const removeListing = adminMutation({
       await ctx.db.patch(tool._id, { active: false, removedBy: reason });
     }
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
+    await cancelReservations(ctx, tool._id, ctx.user._id);
   },
 });
 

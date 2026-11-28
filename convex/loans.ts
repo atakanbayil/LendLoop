@@ -6,7 +6,7 @@ import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
 import { appToday, daySpan, isISODate, overlaps } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
-import { busyVerdict } from "./lib/policy";
+import { busyVerdict, phaseOf } from "./lib/policy";
 import { loanStatus } from "./lib/validators";
 
 type EventType = Doc<"outbox">["type"];
@@ -69,6 +69,36 @@ export async function declineOpenRequests(
       "declined",
       { decidedBy, decidedAt: now },
       "request.declined",
+      loan.borrowerId,
+    );
+  }
+}
+
+/**
+ * INV-06: a removed tool keeps no future reservation. Loans that already
+ * started stay open, because the tool is physically with the borrower.
+ */
+export async function cancelReservations(
+  ctx: MutationCtx,
+  toolId: Id<"tools">,
+  decidedBy: Id<"users">,
+) {
+  const approved = await ctx.db
+    .query("loans")
+    .withIndex("byToolStatus", (q) =>
+      q.eq("toolId", toolId).eq("status", "approved"),
+    )
+    .take(100);
+  const today = appToday();
+  const now = Date.now();
+  for (const loan of approved) {
+    if (phaseOf(loan, today) !== "reserved") continue;
+    await patchStatus(
+      ctx,
+      loan,
+      "cancelled",
+      { decidedBy, decidedAt: now },
+      "request.cancelled",
       loan.borrowerId,
     );
   }
