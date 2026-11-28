@@ -1,0 +1,146 @@
+// Acceptance tests for the state invariants (analysis doc, R-1…R-8).
+// Each describe block was written red against the old code, then fixed.
+import { describe, expect, test } from "vitest";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { addDays, appToday } from "./lib/dates";
+import { expectCode, seedUser, setup } from "./test.helpers";
+
+const drill = {
+  name: "Bosch drill",
+  category: "power_tools" as const,
+  condition: "good" as const,
+  description: "Corded drill",
+};
+
+type Status = "requested" | "approved" | "declined" | "cancelled" | "expired" | "returned";
+
+async function world() {
+  const t = setup();
+  const owner = await seedUser(t, {
+    id: "user_owner",
+    email: "owner@example.test",
+    first: "Ayse",
+    last: "Yilmaz",
+    svixId: "svix_owner",
+  });
+  const borrower = await seedUser(t, {
+    id: "user_borrower",
+    email: "borrower@example.test",
+    first: "Bora",
+    last: "Kaya",
+    svixId: "svix_borrower",
+  });
+  const other = await seedUser(t, {
+    id: "user_other",
+    email: "other@example.test",
+    first: "Ceren",
+    last: "Demir",
+    svixId: "svix_other",
+  });
+  const toolId = await owner.mutation(api.tools.create, drill);
+  const today = appToday();
+
+  async function userId(externalId: string): Promise<Id<"users">> {
+    return await t.run(async (ctx) => {
+      const user = await ctx.db
+        .query("users")
+        .withIndex("byExternalId", (q) => q.eq("externalId", externalId))
+        .unique();
+      if (!user) throw new Error(`missing ${externalId}`);
+      return user._id;
+    });
+  }
+
+  /** Insert a loan directly, so past dates and legacy states can be set up. */
+  async function insertLoan(input: {
+    borrower: "user_borrower" | "user_other";
+    status: Status;
+    start: number;
+    end: number;
+    tool?: Id<"tools">;
+  }): Promise<Id<"loans">> {
+    const borrowerId = await userId(input.borrower);
+    const targetTool = input.tool ?? toolId;
+    return await t.run(async (ctx) => {
+      const tool = await ctx.db.get(targetTool);
+      if (!tool) throw new Error("missing tool");
+      return await ctx.db.insert("loans", {
+        toolId: tool._id,
+        toolName: tool.name,
+        ownerId: tool.ownerId,
+        borrowerId,
+        startDate: addDays(today, input.start),
+        endDate: addDays(today, input.end),
+        status: input.status,
+        createdAt: Date.now(),
+      });
+    });
+  }
+
+  async function status(loanId: Id<"loans">) {
+    return await t.run(async (ctx) => (await ctx.db.get(loanId))?.status);
+  }
+
+  return { t, owner, borrower, other, toolId, today, insertLoan, status, userId };
+}
+
+describe("R-1 one open loan per tool (INV-01, INV-03)", () => {
+  test("S-01 approve is refused while an earlier loan is overdue", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "approved", start: -10, end: -5 });
+    const loanId = await w.borrower.mutation(api.loans.request, {
+      toolId: w.toolId,
+      startDate: addDays(w.today, 5),
+      endDate: addDays(w.today, 7),
+    });
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId }), "CONFLICT");
+    expect(await w.status(loanId)).toBe("requested");
+  });
+
+  test("S-05 approve is refused while a future reservation exists, even without overlap", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "approved", start: 20, end: 22 });
+    const loanId = await w.borrower.mutation(api.loans.request, {
+      toolId: w.toolId,
+      startDate: addDays(w.today, 2),
+      endDate: addDays(w.today, 3),
+    });
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId }), "CONFLICT");
+    expect(await w.status(loanId)).toBe("requested");
+  });
+
+  test("S-03/S-04 of two pending requests only the first approval wins, in either order", async () => {
+    for (const order of [0, 1]) {
+      const w = await world();
+      const first = await w.borrower.mutation(api.loans.request, {
+        toolId: w.toolId,
+        startDate: addDays(w.today, 2),
+        endDate: addDays(w.today, 4),
+      });
+      const second = await w.other.mutation(api.loans.request, {
+        toolId: w.toolId,
+        startDate: addDays(w.today, 3),
+        endDate: addDays(w.today, 6),
+      });
+      const [a, b] = order === 0 ? [first, second] : [second, first];
+      await w.owner.mutation(api.loans.approve, { loanId: a });
+      await expectCode(w.owner.mutation(api.loans.approve, { loanId: b }), "CONFLICT");
+      expect(await w.status(a)).toBe("approved");
+      expect(await w.status(b)).toBe("requested");
+    }
+  });
+
+  test("after the return the next request can be approved", async () => {
+    const w = await world();
+    const earlier = await w.insertLoan({ borrower: "user_other", status: "approved", start: -3, end: 2 });
+    const loanId = await w.borrower.mutation(api.loans.request, {
+      toolId: w.toolId,
+      startDate: addDays(w.today, 3),
+      endDate: addDays(w.today, 4),
+    });
+    await w.owner.mutation(api.loans.markReturned, { loanId: earlier });
+    await w.owner.mutation(api.loans.approve, { loanId });
+    expect(await w.status(loanId)).toBe("approved");
+  });
+});
