@@ -1,0 +1,424 @@
+{
+  "name": "LendLoop overdue reminders",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "days", "triggerAtHour": 9, "triggerAtMinute": 0 }] } },
+      "id": "wf2-schedule",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "convexSite", "name": "convexSite", "value": "https://example.convex.site", "type": "string" },
+            { "id": "notifyUrl", "name": "notifyUrl", "value": "https://example.invalid/mock-inbox", "type": "string" },
+            { "id": "fromAddress", "name": "fromAddress", "value": "LendLoop <onboarding@resend.dev>", "type": "string" }
+          ]
+        }
+      },
+      "id": "wf2-config",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const runId = $execution.id;\nconst ts = Date.now();\nconst bodyString = JSON.stringify({ ts, requestId: runId + ':due', runId });\nreturn { json: { runId, bodyString } };"
+      },
+      "id": "wf2-due-body",
+      "name": "Due body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{$json.bodyString}}",
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "binaryData": false
+      },
+      "id": "wf2-sign-due",
+      "name": "Sign due",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "credentials": { "crypto": { "id": "llHmacIn00000001", "name": "LendLoop HMAC in" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.convexSite}}/reminders/due",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Signature", "value": "=sha256={{$json.sig}}" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{$('Due body').item.json.bodyString}}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf2-due",
+      "name": "Due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const due = $input.first().json;\nconst items = Array.isArray(due.items) ? due.items : [];\nconst runId = $('Due body').first().json.runId;\nif (items.length === 0) return [{ json: { empty: true, hasMore: !!due.hasMore, runId } }];\nreturn items.map((item) => ({ json: { ...item, empty: false, hasMore: !!due.hasMore, runId } }));"
+      },
+      "id": "wf2-items",
+      "name": "Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [{ "leftValue": "={{$json.empty}}", "rightValue": true, "operator": { "type": "boolean", "operation": "true" } }],
+          "combinator": "and"
+        }
+      },
+      "id": "wf2-if-empty",
+      "name": "IF empty",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1560, 300]
+    },
+    {
+      "parameters": { "batchSize": 1, "options": {} },
+      "id": "wf2-loop",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1780, 480]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $json;\nconst bodyString = JSON.stringify({ ts: Date.now(), requestId: item.runId + ':claim:' + item.loanId, runId: item.runId, reminderKey: item.reminderKey, loanId: item.loanId });\nreturn { json: { ...item, bodyString } };"
+      },
+      "id": "wf2-claim-body",
+      "name": "Claim body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 480]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{$json.bodyString}}",
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "binaryData": false
+      },
+      "id": "wf2-sign-claim",
+      "name": "Sign claim",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [2220, 480],
+      "credentials": { "crypto": { "id": "llHmacIn00000001", "name": "LendLoop HMAC in" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.convexSite}}/reminders/claim",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Signature", "value": "=sha256={{$json.sig}}" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{$('Claim body').item.json.bodyString}}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf2-claim",
+      "name": "Claim",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2440, 480],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [{ "leftValue": "={{$json.claimed}}", "rightValue": true, "operator": { "type": "boolean", "operation": "true" } }],
+          "combinator": "and"
+        }
+      },
+      "id": "wf2-if-claimed",
+      "name": "IF claimed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2660, 480]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "outcome", "name": "outcome", "value": "={{ $json.status === 'uncertain' ? 'uncertain' : 'skipped' }}", "type": "string" },
+            { "id": "runId", "name": "runId", "value": "={{ $('Claim body').item.json.runId }}", "type": "string" },
+            { "id": "hasMore", "name": "hasMore", "value": "={{ $('Claim body').item.json.hasMore }}", "type": "boolean" },
+            { "id": "empty", "name": "empty", "value": false, "type": "boolean" }
+          ]
+        }
+      },
+      "id": "wf2-outcome",
+      "name": "Set Outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2880, 640]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.notifyUrl}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Idempotency-Key", "value": "={{$('Claim body').item.json.reminderKey}}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $('Set Config').item.json.fromAddress, to: [$('Claim body').item.json.to], subject: 'Please return ' + $('Claim body').item.json.toolName, text: $('Claim body').item.json.toName + ', ' + $('Claim body').item.json.toolName + ' was due back on ' + $('Claim body').item.json.endDate + '. Please return it to its owner.' }) }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf2-send",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2880, 320],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput",
+      "credentials": { "httpHeaderAuth": { "id": "llNotifier000001", "name": "LendLoop notifier" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const claim = $('Claim body').item.json;\nconst body = { ts: Date.now(), requestId: claim.runId + ':ack:' + claim.loanId, reminderKey: claim.reminderKey, status: 'sent' };\nreturn { json: { runId: claim.runId, hasMore: claim.hasMore, status: 'sent', bodyString: JSON.stringify(body) } };"
+      },
+      "id": "wf2-ack-body",
+      "name": "Ack body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3100, 240]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const claim = $('Claim body').item.json;\nconst detail = String($json.error?.message ?? $json.error ?? 'send failed').slice(0, 200);\nconst body = { ts: Date.now(), requestId: claim.runId + ':ack:' + claim.loanId, reminderKey: claim.reminderKey, status: 'failed', detail };\nreturn { json: { runId: claim.runId, hasMore: claim.hasMore, status: 'failed', detail, bodyString: JSON.stringify(body) } };"
+      },
+      "id": "wf2-ack-failed",
+      "name": "Ack body (failed)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3100, 420]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{$json.bodyString}}",
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "binaryData": false
+      },
+      "id": "wf2-sign-ack",
+      "name": "Sign ack",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [3320, 320],
+      "credentials": { "crypto": { "id": "llHmacIn00000001", "name": "LendLoop HMAC in" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.convexSite}}/reminders/ack",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Signature", "value": "=sha256={{$json.sig}}" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{$json.bodyString}}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf2-ack",
+      "name": "Ack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3540, 320],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "outcome", "name": "outcome", "value": "={{ $json.status }}", "type": "string" },
+            { "id": "runId", "name": "runId", "value": "={{ $('Claim body').item.json.runId }}", "type": "string" },
+            { "id": "hasMore", "name": "hasMore", "value": "={{ $('Claim body').item.json.hasMore }}", "type": "boolean" },
+            { "id": "empty", "name": "empty", "value": false, "type": "boolean" }
+          ]
+        }
+      },
+      "id": "wf2-result",
+      "name": "Set Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3760, 320]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.all().map((item) => item.json);\nconst counts = { due: 0, sent: 0, failed: 0, uncertain: 0, skipped: 0, hasMore: false, runId: $('Due body').first().json.runId };\nfor (const row of rows) {\n  counts.hasMore = counts.hasMore || !!row.hasMore;\n  if (row.empty) continue;\n  counts.due += 1;\n  if (row.outcome === 'sent') counts.sent += 1;\n  else if (row.outcome === 'failed') counts.failed += 1;\n  else if (row.outcome === 'uncertain') counts.uncertain += 1;\n  else if (row.outcome === 'skipped') counts.skipped += 1;\n}\nreturn [{ json: counts }];"
+      },
+      "id": "wf2-summary",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3980, 180]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const runId = $json.runId;\nconst due = $json.due ?? 0;\nconst sent = $json.sent ?? 0;\nconst failed = $json.failed ?? 0;\nconst uncertain = $json.uncertain ?? 0;\nconst bodyString = JSON.stringify({ ts: Date.now(), requestId: runId + ':finish', runId, due, sent, failed, uncertain });\nreturn { json: { ...$json, runId, due, sent, failed, uncertain, hasMore: !!$json.hasMore, bodyString } };"
+      },
+      "id": "wf2-finish-body",
+      "name": "Finish body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [4200, 180]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{$json.bodyString}}",
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "binaryData": false
+      },
+      "id": "wf2-sign-finish",
+      "name": "Sign finish",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [4420, 180],
+      "credentials": { "crypto": { "id": "llHmacIn00000001", "name": "LendLoop HMAC in" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.convexSite}}/reminders/finish",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Signature", "value": "=sha256={{$json.sig}}" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{$('Finish body').item.json.bodyString}}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf2-finish",
+      "name": "Finish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [4640, 180],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [{
+            "leftValue": "={{ Number($('Finish body').item.json.failed) + Number($('Finish body').item.json.uncertain) > 0 || $('Finish body').item.json.hasMore === true }}",
+            "rightValue": true,
+            "operator": { "type": "boolean", "operation": "true" }
+          }],
+          "combinator": "and"
+        }
+      },
+      "id": "wf2-if-problems",
+      "name": "IF problems",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [4860, 180]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'WF2 run ' + $('Finish body').item.json.runId + ': ' + $('Finish body').item.json.failed + ' failed, ' + $('Finish body').item.json.uncertain + ' uncertain, more pending: ' + $('Finish body').item.json.hasMore }}"
+      },
+      "id": "wf2-stop",
+      "name": "Stop And Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [5080, 80]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": { "main": [[{ "node": "Set Config", "type": "main", "index": 0 }]] },
+    "Set Config": { "main": [[{ "node": "Due body", "type": "main", "index": 0 }]] },
+    "Due body": { "main": [[{ "node": "Sign due", "type": "main", "index": 0 }]] },
+    "Sign due": { "main": [[{ "node": "Due", "type": "main", "index": 0 }]] },
+    "Due": { "main": [[{ "node": "Items", "type": "main", "index": 0 }]] },
+    "Items": { "main": [[{ "node": "IF empty", "type": "main", "index": 0 }]] },
+    "IF empty": {
+      "main": [
+        [{ "node": "Summarize", "type": "main", "index": 0 }],
+        [{ "node": "Loop Over Items", "type": "main", "index": 0 }]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [{ "node": "Summarize", "type": "main", "index": 0 }],
+        [{ "node": "Claim body", "type": "main", "index": 0 }]
+      ]
+    },
+    "Claim body": { "main": [[{ "node": "Sign claim", "type": "main", "index": 0 }]] },
+    "Sign claim": { "main": [[{ "node": "Claim", "type": "main", "index": 0 }]] },
+    "Claim": { "main": [[{ "node": "IF claimed", "type": "main", "index": 0 }]] },
+    "IF claimed": {
+      "main": [
+        [{ "node": "Send reminder", "type": "main", "index": 0 }],
+        [{ "node": "Set Outcome", "type": "main", "index": 0 }]
+      ]
+    },
+    "Set Outcome": { "main": [[{ "node": "Loop Over Items", "type": "main", "index": 0 }]] },
+    "Send reminder": {
+      "main": [
+        [{ "node": "Ack body", "type": "main", "index": 0 }],
+        [{ "node": "Ack body (failed)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ack body": { "main": [[{ "node": "Sign ack", "type": "main", "index": 0 }]] },
+    "Ack body (failed)": { "main": [[{ "node": "Sign ack", "type": "main", "index": 0 }]] },
+    "Sign ack": { "main": [[{ "node": "Ack", "type": "main", "index": 0 }]] },
+    "Ack": { "main": [[{ "node": "Set Result", "type": "main", "index": 0 }]] },
+    "Set Result": { "main": [[{ "node": "Loop Over Items", "type": "main", "index": 0 }]] },
+    "Summarize": { "main": [[{ "node": "Finish body", "type": "main", "index": 0 }]] },
+    "Finish body": { "main": [[{ "node": "Sign finish", "type": "main", "index": 0 }]] },
+    "Sign finish": { "main": [[{ "node": "Finish", "type": "main", "index": 0 }]] },
+    "Finish": { "main": [[{ "node": "IF problems", "type": "main", "index": 0 }]] },
+    "IF problems": { "main": [[{ "node": "Stop And Error", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Europe/Istanbul" },
+  "pinData": {}
+}

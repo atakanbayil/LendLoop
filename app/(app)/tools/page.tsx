@@ -1,0 +1,58 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { useState } from "react";
+import { api } from "@/convex/_generated/api";
+import { DateRangeForm } from "@/components/DateRangeForm";
+import { ToolCard, categoryLabel } from "@/components/ToolCard";
+import { friendlyError } from "@/lib/errors";
+
+const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
+
+export default function ToolsPage() {
+  const [category, setCategory] = useState<(typeof categories)[number] | undefined>();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const tools = useQuery(api.tools.list, { category });
+  const request = useMutation(api.loans.request);
+
+  return (
+    <main className="grid gap-4">
+      <h1 className="text-2xl font-semibold">Tools</h1>
+      <div className="flex flex-wrap gap-2">
+        <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setCategory(undefined)}>
+          All
+        </button>
+        {categories.map((item) => (
+          <button key={item} className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setCategory(item)}>
+            {categoryLabel(item)}
+          </button>
+        ))}
+      </div>
+      {message ? <p role="alert">{message}</p> : null}
+      {tools === undefined ? <p>Loading tools…</p> : null}
+      {tools?.length === 0 ? <p>No tools in this category.</p> : null}
+      {tools?.map((tool) => (
+        <ToolCard key={tool._id} {...tool}>
+          <button className="mt-3 min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setOpenId(tool._id)}>
+            Request
+          </button>
+          {openId === tool._id ? (
+            <DateRangeForm
+              onSubmit={async (startDate, endDate) => {
+                setMessage(null);
+                try {
+                  await request({ toolId: tool._id, startDate, endDate });
+                  setOpenId(null);
+                  setMessage("Request sent.");
+                } catch (error) {
+                  setMessage(friendlyError(error));
+                }
+              }}
+            />
+          ) : null}
+        </ToolCard>
+      ))}
+    </main>
+  );
+}

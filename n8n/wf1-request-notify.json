@@ -1,0 +1,177 @@
+{
+  "name": "LendLoop request notify",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "responseNode",
+        "options": { "rawBody": true }
+      },
+      "id": "wf1-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [240, 300],
+      "webhookId": "lendloop-events"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst sig = $input.first().json.headers['x-signature'] ?? '';\nreturn [{ json: { raw, sig } }];"
+      },
+      "id": "wf1-raw",
+      "name": "Raw text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{$json.raw}}",
+        "encoding": "hex",
+        "dataPropertyName": "expected",
+        "binaryData": false
+      },
+      "id": "wf1-crypto",
+      "name": "Expected signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": { "crypto": { "id": "llHmacOut0000001", "name": "LendLoop HMAC out" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.raw;\nconst sig = $json.sig ?? '';\nconst expected = String($json.expected ?? '').toLowerCase();\nfunction invalid() { return { json: { valid: false } }; }\nconst match = /^sha256=([0-9a-fA-F]{64})$/.exec(sig);\nif (!match) return invalid();\nconst got = match[1].toLowerCase();\nif (got.length !== expected.length) return invalid();\nlet diff = 0;\nfor (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ expected.charCodeAt(i);\nif (diff !== 0) return invalid();\nlet event;\ntry { event = JSON.parse(raw); } catch { return invalid(); }\nif (event.ts == null || !event.eventId || !event.type || !event.to || !event.toolName) return invalid();\nif (Math.abs(Date.now() - event.ts) > 300000) return invalid();\nreturn { json: { valid: true, event } };"
+      },
+      "id": "wf1-verify",
+      "name": "Verify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [{ "leftValue": "={{$json.valid}}", "rightValue": true, "operator": { "type": "boolean", "operation": "true" } }],
+          "combinator": "and"
+        }
+      },
+      "id": "wf1-if",
+      "name": "IF valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": { "respondWith": "json", "responseBody": "{\"error\":\"unauthorized\"}", "options": { "responseCode": 401 } },
+      "id": "wf1-401",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 480]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "notifyUrl", "name": "notifyUrl", "value": "https://example.invalid/mock-inbox", "type": "string" },
+            { "id": "fromAddress", "name": "fromAddress", "value": "LendLoop <onboarding@resend.dev>", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true
+      },
+      "id": "wf1-config",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1340, 180]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "subject", "name": "subject", "value": "={{ ({ 'request.created': 'New request for your ' + $json.event.toolName, 'request.approved': 'Request approved: ' + $json.event.toolName, 'request.declined': 'Request declined: ' + $json.event.toolName, 'request.cancelled': 'Request cancelled: ' + $json.event.toolName, 'request.expired': 'Request expired: ' + $json.event.toolName, 'loan.returned': 'Return confirmed: ' + $json.event.toolName })[$json.event.type] }}", "type": "string" },
+            { "id": "text", "name": "text", "value": "={{ ({ 'request.created': $json.event.toName + ', someone asked to borrow your ' + $json.event.toolName + ' from ' + $json.event.startDate + ' to ' + $json.event.endDate + '. Open LendLoop to approve or decline.', 'request.approved': 'Your request for ' + $json.event.toolName + ' from ' + $json.event.startDate + ' to ' + $json.event.endDate + ' was approved.', 'request.declined': 'Your request for ' + $json.event.toolName + ' from ' + $json.event.startDate + ' to ' + $json.event.endDate + ' was declined.', 'request.cancelled': 'The loan of ' + $json.event.toolName + ' from ' + $json.event.startDate + ' to ' + $json.event.endDate + ' was cancelled.', 'request.expired': 'Your request for ' + $json.event.toolName + ' expired before the owner answered.', 'loan.returned': 'The owner confirmed that ' + $json.event.toolName + ' was returned. Thank you.' })[$json.event.type] }}", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true
+      },
+      "id": "wf1-compose",
+      "name": "Set Compose",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1560, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.notifyUrl}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Idempotency-Key", "value": "={{$json.event.eventId}}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $('Set Config').item.json.fromAddress, to: [$json.event.to], subject: $json.subject, text: $json.text }) }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf1-send",
+      "name": "Send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 180],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": { "httpHeaderAuth": { "id": "llNotifier000001", "name": "LendLoop notifier" } }
+    },
+    {
+      "parameters": { "respondWith": "json", "responseBody": "{\"sent\":true}", "options": { "responseCode": 200 } },
+      "id": "wf1-200",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2220, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [{ "leftValue": "={{$json.subject}}", "rightValue": "", "operator": { "type": "string", "operation": "empty" } }],
+          "combinator": "and"
+        }
+      },
+      "id": "wf1-if-subject",
+      "name": "IF subject empty",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1780, 180]
+    },
+    {
+      "parameters": { "respondWith": "json", "responseBody": "{\"error\":\"unknown_event\"}", "options": { "responseCode": 500 } },
+      "id": "wf1-500",
+      "name": "Respond 500",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2000, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Raw text", "type": "main", "index": 0 }]] },
+    "Raw text": { "main": [[{ "node": "Expected signature", "type": "main", "index": 0 }]] },
+    "Expected signature": { "main": [[{ "node": "Verify", "type": "main", "index": 0 }]] },
+    "Verify": { "main": [[{ "node": "IF valid", "type": "main", "index": 0 }]] },
+    "IF valid": { "main": [[{ "node": "Set Config", "type": "main", "index": 0 }], [{ "node": "Respond 401", "type": "main", "index": 0 }]] },
+    "Set Config": { "main": [[{ "node": "Set Compose", "type": "main", "index": 0 }]] },
+    "Set Compose": { "main": [[{ "node": "IF subject empty", "type": "main", "index": 0 }]] },
+    "IF subject empty": { "main": [[{ "node": "Respond 500", "type": "main", "index": 0 }], [{ "node": "Send", "type": "main", "index": 0 }]] },
+    "Send": { "main": [[{ "node": "Respond 200", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

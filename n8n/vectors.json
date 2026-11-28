@@ -1,0 +1,20 @@
+[
+  {
+    "name": "approved",
+    "secret": "vector-secret-out",
+    "body": "{\"ts\":1796600000000,\"eventId\":\"6f1cb0e0-7b0a-4e0a-9c1d-111111111111\",\"type\":\"request.approved\",\"toolName\":\"Bosch drill\",\"startDate\":\"2026-12-10\",\"endDate\":\"2026-12-12\",\"to\":\"mehmet@example.test\",\"toName\":\"Mehmet\"}",
+    "hex": "879df21ec909812cda3aa26283ecdb0afea473bf5c2a13079a357b1827f592aa"
+  },
+  {
+    "name": "created",
+    "secret": "vector-secret-out",
+    "body": "{\"ts\":1796600001000,\"eventId\":\"6f1cb0e0-7b0a-4e0a-9c1d-222222222222\",\"type\":\"request.created\",\"toolName\":\"Hose\",\"startDate\":\"2026-12-01\",\"endDate\":\"2026-12-02\",\"to\":\"ayse@example.test\",\"toName\":\"Ayse\"}",
+    "hex": "1573c1cef78237a2d8a3a2fe52eba1ac7e2376450617bb549851ec3be1bf2927"
+  },
+  {
+    "name": "due",
+    "secret": "vector-secret-in",
+    "body": "{\"ts\":1796600002000,\"requestId\":\"run:due\",\"runId\":\"run-1\"}",
+    "hex": "1667e6d59e09c048bbf8233b700c8158cd58258d6438dd1ead67d47cf65426ed"
+  }
+]

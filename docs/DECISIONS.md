@@ -1,0 +1,60 @@
+# Decisions
+
+D1 to D12 are fixed. The notes record what execution kept. The last section records deviations forced by the installed packages.
+
+## D1. Convex is the only store
+
+n8n keeps no loan state. Dedup lives in `webhookReceipts`, `requestReceipts`, `outbox`, and `reminders`.
+
+## D2. Wrappers on every public function
+
+`publicQuery`, `userQuery`, `userMutation`, `adminQuery`, and `adminMutation` live in `convex/lib/functions.ts`. Scheduled work and `ctx.run*` use `internal.*`.
+
+## D3. Clerk users are synced by webhook
+
+Svix verifies the raw body. `svix-id` is stored once. A newer `clerkVersion` wins, except a delete, which stays a tombstone. Role lives only in Convex.
+
+## D4. One HMAC contract both ways
+
+`X-Signature: sha256=<64 hex>` covers the exact raw body. `ts` must be within 300 seconds. `HMAC_SECRET_IN_PREVIOUS` is accepted during rotation.
+
+## D5. Transactional outbox
+
+The status mutation writes the outbox row and enqueues the workpool action together. The pool uses 4 attempts, backoff 1s, 2s, 4s, and `maxParallelism` 2.
+
+## D6. WF1 answers after the send
+
+Convex already retries. n8n does not acknowledge before the email exists.
+
+## D7. WF2 claim, send, ack
+
+`requestId` is `{runId}:{step}:{loanId}`. A repeated id returns the stored response. An expired lease is reclaimed only when `NOTIFIER_IDEMPOTENT` is not `false`.
+
+## D8. Convex owns time
+
+`APP_TIMEZONE=Europe/Istanbul`. Overdue means `endDate < today`.
+
+## D9. Explicit loan state machine
+
+Overlap is checked inside `approve`. Tools and users are soft-deleted. The tool name is copied onto the loan.
+
+## D10. Failures stay visible
+
+Event and reminder statuses show in the admin Automation tab. WF0 is the n8n error workflow. Crons mark expired claims and missed runs.
+
+## D11. Next.js proxy
+
+`proxy.ts` exports `clerkMiddleware()` and the standard matcher. Access checks sit next to the data.
+
+## D12. Data minimisation
+
+Webhook and reminder bodies carry the fields that step uses. n8n saves no successful execution data and prunes errors after 168 hours.
+
+## Deviations logged during execution
+
+- Extra indexes, required because queries must not filter or collect unbounded rows: `users.byEmail`, `loans.byBorrowerStatus`, `loans.byOwnerStatus`, `mockInbox.byAt`.
+- `scan:secrets` skips the 64-hex check for `n8n/vectors.json` and `package-lock.json`. Those files hold published test vectors and a lockfile, not credentials. Webhook and Resend prefixes are still scanned everywhere.
+- `purgeReceipts` deletes up to 500 rows per table per run so one table cannot starve the others.
+- Workpool is imported from `@convex-dev/workpool/convex.config.js`, the path the installed package exports.
+- The local Convex deployment was created with `CONVEX_AGENT_MODE=anonymous` so codegen and unit tests could run before a Clerk login. `CLERK_JWT_ISSUER_DOMAIN` is a placeholder until the Clerk Frontend API URL is set.
+- The cloudflared service uses the image tag `latest` because the plan named the image without a digest.

@@ -1,0 +1,83 @@
+{
+  "name": "LendLoop error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf0-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "notifyUrl", "name": "notifyUrl", "value": "https://example.invalid/mock-inbox", "type": "string" },
+            { "id": "opsAddress", "name": "opsAddress", "value": "ops@example.test", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true
+      },
+      "id": "wf0-config",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "workflow", "name": "workflow", "value": "={{$json.workflow.name}}", "type": "string" },
+            { "id": "executionId", "name": "executionId", "value": "={{$json.execution.id}}", "type": "string" },
+            { "id": "url", "name": "url", "value": "={{$json.execution.url}}", "type": "string" },
+            { "id": "node", "name": "node", "value": "={{$json.execution.lastNodeExecuted}}", "type": "string" },
+            { "id": "message", "name": "message", "value": "={{$json.execution.error.message}}", "type": "string" }
+          ]
+        }
+      },
+      "id": "wf0-alert",
+      "name": "Set Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Set Config').item.json.notifyUrl}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Idempotency-Key", "value": "=err:{{$json.executionId}}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: 'LendLoop <onboarding@resend.dev>', to: [$('Set Config').item.json.opsAddress], subject: 'LendLoop workflow error', text: [$json.workflow, $json.executionId, $json.node, $json.message].join(' ') }) }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf0-http",
+      "name": "Notify ops",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "httpHeaderAuth": { "id": "llNotifier000001", "name": "LendLoop notifier" }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": { "main": [[{ "node": "Set Config", "type": "main", "index": 0 }]] },
+    "Set Config": { "main": [[{ "node": "Set Alert", "type": "main", "index": 0 }]] },
+    "Set Alert": { "main": [[{ "node": "Notify ops", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
