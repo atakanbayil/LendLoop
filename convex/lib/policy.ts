@@ -88,7 +88,8 @@ export function toolPhaseOf(
   return busiest(approvedLoans, today)?.phase ?? "available";
 }
 
-function busyVerdict(loans: LoanDates[], today: string): Verdict | null {
+/** Refusal for approving on a tool that already has an approved, unreturned loan (INV-01). */
+export function busyVerdict(loans: LoanDates[], today: string): Verdict | null {
   const hit = busiest(loans, today);
   if (!hit) return null;
   const { loan, phase } = hit;

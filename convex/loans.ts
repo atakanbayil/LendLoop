@@ -6,6 +6,7 @@ import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
 import { appToday, daySpan, isISODate, overlaps } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
+import { busyVerdict } from "./lib/policy";
 import { loanStatus } from "./lib/validators";
 
 type EventType = Doc<"outbox">["type"];
@@ -136,7 +137,13 @@ export const approve = userMutation({
         q.eq("toolId", loan.toolId).eq("status", "approved"),
       )
       .take(100);
-    if (approved.some((other) => overlaps(other, loan))) fail("CONFLICT");
+    // INV-01: one open loan per tool. Any approved loan, whatever its dates or
+    // phase, blocks a new approval until it is returned or cancelled.
+    const busy = busyVerdict(
+      approved.filter((other) => other._id !== loan._id),
+      appToday(),
+    );
+    if (busy && !busy.ok) fail(busy.code, busy.reason);
     await patchStatus(
       ctx,
       loan,
