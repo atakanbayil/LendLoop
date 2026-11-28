@@ -351,3 +351,29 @@ describe("T-POL-8 canDeleteTool and canRemoveTool", () => {
     expect(outcome(canRemoveTool({ actor: admin, tool: { active: false } }))).toBe("INVALID_STATE");
   });
 });
+
+describe("T-POL-9 expired: stored by the cron or derived before it runs", () => {
+  const stale = loan("requested", BEFORE, END); // start passed, cron not run yet
+  const stored = loan("expired", BEFORE, END); // cron already ran
+
+  test("both read as expired", () => {
+    expect(phaseOf(stale, START)).toBe("expired");
+    expect(phaseOf(stored, START)).toBe("expired");
+  });
+
+  test("guards give the same answer with or without the cron", () => {
+    for (const row of [stale, stored]) {
+      const approve = canApprove({ actor: owner, loan: row, toolActive: true, otherApproved: [], today: START });
+      const decline = canDecline({ actor: owner, loan: row, today: START });
+      const cancel = canCancel({ actor: borrower, loan: row, today: START });
+      for (const verdict of [approve, decline, cancel]) {
+        expect(verdict).toMatchObject({
+          ok: false,
+          code: "INVALID_STATE",
+          reason: "The start date passed before this request was approved.",
+          nextStep: "Send a new request.",
+        });
+      }
+    }
+  });
+});

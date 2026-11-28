@@ -260,3 +260,28 @@ describe("R-4 admin removal leaves no pending request or future reservation (INV
     );
   });
 });
+
+describe("R-5 a request whose start date passed is expired before the nightly job runs (INV-12, F-2)", () => {
+  // The 00:05 cron has not run yet: the row still says "requested".
+  test("approve, decline and withdraw are all refused", async () => {
+    const w = await world();
+    const stale = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: -1, end: 1 });
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId: stale }), "INVALID_STATE");
+    await expectCode(w.owner.mutation(api.loans.decline, { loanId: stale }), "INVALID_STATE");
+    await expectCode(w.borrower.mutation(api.loans.cancel, { loanId: stale }), "INVALID_STATE");
+    expect(await w.status(stale)).toBe("requested");
+  });
+
+  test("a request starting today can still be approved", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 0, end: 1 });
+    await w.owner.mutation(api.loans.approve, { loanId });
+    expect(await w.status(loanId)).toBe("approved");
+  });
+
+  test("a stored expired row is refused the same way", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "expired", start: -1, end: 1 });
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId }), "INVALID_STATE");
+  });
+});
