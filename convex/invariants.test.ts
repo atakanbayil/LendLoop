@@ -144,3 +144,49 @@ describe("R-1 one open loan per tool (INV-01, INV-03)", () => {
     expect(await w.status(loanId)).toBe("approved");
   });
 });
+
+describe("R-2 availability is derived from the open loan (INV-07, D-05)", () => {
+  async function shown(w: Awaited<ReturnType<typeof world>>) {
+    const publicRows = await w.t.query(api.public.listAvailableTools, {});
+    const rows = await w.borrower.query(api.tools.list, {});
+    return { onPublic: publicRows.length, row: rows[0] };
+  }
+
+  test("an overdue tool is not available, publicly or signed in", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "approved", start: -10, end: -5 });
+    const { onPublic, row } = await shown(w);
+    expect(onPublic).toBe(0);
+    expect(row).toMatchObject({ available: false, phase: "overdue" });
+  });
+
+  test("a tool with a future reservation is not available today", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "approved", start: 3, end: 5 });
+    const { onPublic, row } = await shown(w);
+    expect(onPublic).toBe(0);
+    expect(row).toMatchObject({
+      available: false,
+      phase: "reserved",
+      from: addDays(w.today, 3),
+      until: addDays(w.today, 5),
+    });
+  });
+
+  test("a tool out today reports its end date", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "approved", start: 0, end: 2 });
+    const { onPublic, row } = await shown(w);
+    expect(onPublic).toBe(0);
+    expect(row).toMatchObject({ available: false, phase: "out", until: addDays(w.today, 2) });
+  });
+
+  test("returned and pending loans leave the tool available", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_other", status: "returned", start: -10, end: -5 });
+    await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 1, end: 2 });
+    const { onPublic, row } = await shown(w);
+    expect(onPublic).toBe(1);
+    expect(row).toMatchObject({ available: true, phase: "available" });
+  });
+});
