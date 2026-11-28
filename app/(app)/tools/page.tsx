@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { ActionButton } from "@/components/ActionButton";
 import { DateRangeForm } from "@/components/DateRangeForm";
 import { ToolCard, categoryLabel } from "@/components/ToolCard";
 import { friendlyError } from "@/lib/errors";
@@ -36,12 +37,12 @@ export default function ToolsPage() {
       {tools?.length === 0 ? <p>No tools in this category.</p> : null}
       {tools?.map((tool) => (
         <ToolCard key={tool._id} {...tool}>
-          <button className="mt-3 min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setOpenId(tool._id)}>
-            Request
-          </button>
-          {openId === tool._id ? (
+          <div className="mt-3">
+            <ActionButton label="Request" verdict={tool.actions.request} onClick={() => setOpenId(tool._id)} />
+          </div>
+          {openId === tool._id && tool.actions.request.ok && clock ? (
             <DateRangeForm
-              today={clock?.today ?? ""}
+              today={clock.today}
               onSubmit={async (startDate, endDate) => {
                 setMessage(null);
                 try {

@@ -3,9 +3,19 @@
 import { useMutation, usePaginatedQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { ActionButton } from "@/components/ActionButton";
 import { LoanRow } from "@/components/LoanRow";
 import { friendlyError } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
+
+// Which owner actions belong on a row in each phase. Whether each one is enabled,
+// and why not, comes from the server's verdict (INV-07).
+const ACTIONS_BY_PHASE: Record<string, string[]> = {
+  pending: ["approve", "decline"],
+  reserved: ["cancel", "markReturned"],
+  out: ["markReturned"],
+  overdue: ["markReturned"],
+};
 
 export default function IncomingPage() {
   const clock = useToday();
@@ -42,39 +52,20 @@ export default function IncomingPage() {
           toolName={loan.toolName}
           startDate={loan.startDate}
           endDate={loan.endDate}
-          status={loan.status}
+          status={loan.phase}
           actions={
             <>
-              {loan.phase === "pending" ? (
-                <>
-                  <button className="min-h-11 rounded bg-emerald-800 px-3 text-white" type="button" onClick={() => run(() => approve({ loanId: loan._id }))}>
-                    Approve
-                  </button>
-                  <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => run(() => decline({ loanId: loan._id }))}>
-                    Decline
-                  </button>
-                </>
+              {ACTIONS_BY_PHASE[loan.phase]?.includes("approve") ? (
+                <ActionButton primary label="Approve" verdict={loan.actions.approve} onClick={() => run(() => approve({ loanId: loan._id }))} />
               ) : null}
-              {loan.phase === "expired" && loan.status === "requested" ? (
-                <p className="text-sm text-stone-600">Expired: the start date passed before you answered.</p>
+              {ACTIONS_BY_PHASE[loan.phase]?.includes("decline") ? (
+                <ActionButton label="Decline" verdict={loan.actions.decline} onClick={() => run(() => decline({ loanId: loan._id }))} />
               ) : null}
-              {loan.phase === "reserved" ? (
-                <>
-                  <button className="min-h-11 rounded border border-stone-300 px-3 opacity-50" type="button" disabled aria-describedby={`not-started-${loan._id}`}>
-                    Mark returned
-                  </button>
-                  <p id={`not-started-${loan._id}`} className="text-sm text-stone-600">
-                    The loan starts {loan.startDate}. Before then, cancel the reservation instead.
-                  </p>
-                  <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => run(() => cancel({ loanId: loan._id }))}>
-                    Cancel reservation
-                  </button>
-                </>
+              {ACTIONS_BY_PHASE[loan.phase]?.includes("cancel") ? (
+                <ActionButton label="Cancel reservation" verdict={loan.actions.cancel} onClick={() => run(() => cancel({ loanId: loan._id }))} />
               ) : null}
-              {loan.phase === "out" || loan.phase === "overdue" ? (
-                <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => run(() => markReturned({ loanId: loan._id }))}>
-                  Mark returned
-                </button>
+              {ACTIONS_BY_PHASE[loan.phase]?.includes("markReturned") ? (
+                <ActionButton label="Mark returned" verdict={loan.actions.markReturned} onClick={() => run(() => markReturned({ loanId: loan._id }))} />
               ) : null}
             </>
           }

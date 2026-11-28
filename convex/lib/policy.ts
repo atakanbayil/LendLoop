@@ -154,6 +154,20 @@ export function checkDates(
   return allow;
 }
 
+/** The part of canRequest that does not depend on the chosen dates (shown on the Request button). */
+export function canRequestTool(args: {
+  actor: Actor;
+  tool: { ownerId: string; active: boolean; ownerDeleted?: boolean };
+}): Verdict {
+  if (!args.tool.active || args.tool.ownerDeleted) {
+    return deny("NOT_FOUND", "This listing has been removed.");
+  }
+  if (args.tool.ownerId === args.actor.id) {
+    return deny("INVALID_INPUT", "This is your listing.", "Manage it under My listings.");
+  }
+  return allow;
+}
+
 export function canRequest(args: {
   actor: Actor;
   tool: { ownerId: string; active: boolean; ownerDeleted?: boolean };
@@ -163,12 +177,8 @@ export function canRequest(args: {
   /** True when the actor already has an open request on this tool for overlapping dates. */
   duplicateOpenRequest: boolean;
 }): Verdict {
-  if (!args.tool.active || args.tool.ownerDeleted) {
-    return deny("NOT_FOUND", "This listing has been removed.");
-  }
-  if (args.tool.ownerId === args.actor.id) {
-    return deny("INVALID_INPUT", "This is your listing.");
-  }
+  const toolVerdict = canRequestTool(args);
+  if (!toolVerdict.ok) return toolVerdict;
   const dates = checkDates(args.startDate, args.endDate, args.today);
   if (!dates.ok) return dates;
   if (args.duplicateOpenRequest) {
@@ -312,6 +322,19 @@ export function canDeleteTool(args: {
         "This tool is still out on loan.",
         "Mark it returned first.",
       );
+}
+
+export function canEditTool(args: {
+  actor: Actor;
+  tool: { ownerId: string; active: boolean };
+}): Verdict {
+  if (args.tool.ownerId !== args.actor.id) {
+    return deny("FORBIDDEN", "Only the owner can edit this listing.");
+  }
+  if (!args.tool.active) {
+    return deny("INVALID_STATE", "This listing has been removed.");
+  }
+  return allow;
 }
 
 export function canRemoveTool(args: {

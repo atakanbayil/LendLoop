@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { addDays } from "@/convex/lib/dates";
+import { checkDates } from "@/convex/lib/policy";
 
 export function DateRangeForm({
   today,
@@ -15,6 +16,8 @@ export function DateRangeForm({
   const [endDate, setEndDate] = useState(today);
   const [pending, setPending] = useState(false);
   const maxEnd = addDays(startDate, 30);
+  // Same date rules the request mutation runs (INV-07, INV-12).
+  const dates = checkDates(startDate, endDate, today);
 
   return (
     <form
@@ -55,10 +58,16 @@ export function DateRangeForm({
       <button
         className="min-h-11 self-end rounded bg-emerald-800 px-4 text-white disabled:opacity-50"
         type="submit"
-        disabled={pending}
+        disabled={pending || !dates.ok}
+        aria-describedby={dates.ok ? undefined : "date-rule"}
       >
         {pending ? "Sending…" : "Send request"}
       </button>
+      {dates.ok ? null : (
+        <p id="date-rule" className="text-sm text-stone-600 sm:col-span-3">
+          {dates.reason}
+        </p>
+      )}
     </form>
   );
 }

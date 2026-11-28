@@ -4,14 +4,17 @@ import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { ActionButton } from "@/components/ActionButton";
 import { ToolCard } from "@/components/ToolCard";
 import { friendlyError } from "@/lib/errors";
+import { useToday } from "@/lib/useToday";
 
 const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
 const conditions = ["new", "good", "fair", "worn"] as const;
 
 export default function ListingsPage() {
-  const tools = useQuery(api.tools.mine, {});
+  const clock = useToday();
+  const tools = useQuery(api.tools.mine, clock ? { today: clock.today } : "skip");
   const create = useMutation(api.tools.create);
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
@@ -78,9 +81,9 @@ export default function ListingsPage() {
         <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition}>
           <p className="mt-2 text-sm">{tool.active ? "Active" : "Removed"}</p>
           <div className="mt-3 flex gap-2">
-            <button
-              className="min-h-11 rounded border border-stone-300 px-3"
-              type="button"
+            <ActionButton
+              label="Edit"
+              verdict={tool.actions.edit}
               onClick={() => {
                 setEditing(tool._id);
                 setName(tool.name);
@@ -88,12 +91,10 @@ export default function ListingsPage() {
                 setCondition(tool.condition);
                 setDescription(tool.description);
               }}
-            >
-              Edit
-            </button>
-            <button
-              className="min-h-11 rounded border border-stone-300 px-3"
-              type="button"
+            />
+            <ActionButton
+              label="Remove"
+              verdict={tool.actions.remove}
               onClick={async () => {
                 if (!window.confirm(`Remove ${tool.name}?`)) return;
                 setMessage(null);
@@ -103,9 +104,7 @@ export default function ListingsPage() {
                   setMessage(friendlyError(error));
                 }
               }}
-            >
-              Remove
-            </button>
+            />
           </div>
         </ToolCard>
       ))}

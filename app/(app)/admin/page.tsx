@@ -6,6 +6,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { isRunMissed } from "@/convex/lib/automation";
 import { minutesOfDay } from "@/convex/lib/dates";
+import { ActionButton } from "@/components/ActionButton";
 import { friendlyError } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
@@ -78,17 +79,15 @@ export default function AdminPage() {
           {listings?.map((tool) => (
             <div key={tool._id} className="flex items-center justify-between gap-3 rounded border border-stone-200 bg-white p-3">
               <p>{tool.name}</p>
-              <button
-                className="min-h-11 rounded border border-stone-300 px-3"
-                type="button"
+              <ActionButton
+                label="Remove"
+                verdict={tool.actions.adminRemove}
                 onClick={() => {
                   const reason = window.prompt("Reason for removing this listing");
                   if (!reason) return;
                   void run(() => removeListing({ toolId: tool._id, reason }));
                 }}
-              >
-                Remove
-              </button>
+              />
             </div>
           ))}
         </section>

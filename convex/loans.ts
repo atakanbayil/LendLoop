@@ -4,12 +4,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
-import { appToday, daySpan, isISODate, overlaps } from "./lib/dates";
+import { appToday, overlaps } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
 import { requireToday } from "./lib/today";
 import {
   canApprove,
   canCancel,
+  canRequest,
   canDecline,
   canMarkReturned,
   phaseOf,
@@ -33,21 +34,6 @@ async function readLoan(ctx: MutationCtx, loanId: Id<"loans">) {
   const loan = await ctx.db.get(loanId);
   if (!loan) fail("NOT_FOUND");
   return loan;
-}
-
-function assertRange(startDate: string, endDate: string) {
-  if (!isISODate(startDate) || !isISODate(endDate)) {
-    fail("INVALID_INPUT", "Use a real calendar date");
-  }
-  if (endDate < startDate) {
-    fail("INVALID_INPUT", "The end date is before the start date");
-  }
-  if (startDate < appToday()) {
-    fail("INVALID_INPUT", "The start date is in the past");
-  }
-  if (daySpan(startDate, endDate) > 30) {
-    fail("INVALID_INPUT", "A loan can last at most 30 days");
-  }
 }
 
 async function patchStatus(
@@ -130,29 +116,34 @@ export const request = userMutation({
   },
   handler: async (ctx, args) => {
     const tool = await ctx.db.get(args.toolId);
-    if (!tool || !tool.active) fail("NOT_FOUND");
-    // R-8: nobody can lend a deleted owner's tool.
+    if (!tool) fail("NOT_FOUND");
     const owner = await ctx.db.get(tool.ownerId);
-    if (!owner || owner.deletedAt !== undefined) fail("NOT_FOUND");
-    if (tool.ownerId === ctx.user._id) {
-      fail("INVALID_INPUT", "You can't borrow your own tool");
-    }
-    assertRange(args.startDate, args.endDate);
     const open = await ctx.db
       .query("loans")
       .withIndex("byToolStatus", (q) =>
         q.eq("toolId", tool._id).eq("status", "requested"),
       )
       .take(100);
-    if (
-      open.some(
-        (loan) =>
-          loan.borrowerId === ctx.user._id &&
-          overlaps(loan, { startDate: args.startDate, endDate: args.endDate }),
-      )
-    ) {
-      fail("CONFLICT", "You already asked for overlapping dates");
-    }
+    // One guard: listing state, deleted owner (R-8), own tool (INV-08), dates
+    // (INV-12) and a duplicate overlapping request from the same borrower.
+    must(
+      canRequest({
+        actor: actorOf(ctx.user),
+        tool: {
+          ownerId: tool.ownerId,
+          active: tool.active,
+          ownerDeleted: !owner || owner.deletedAt !== undefined,
+        },
+        startDate: args.startDate,
+        endDate: args.endDate,
+        today: appToday(),
+        duplicateOpenRequest: open.some(
+          (loan) =>
+            loan.borrowerId === ctx.user._id &&
+            overlaps(loan, { startDate: args.startDate, endDate: args.endDate }),
+        ),
+      }),
+    );
     const loanId = await ctx.db.insert("loans", {
       toolId: tool._id,
       toolName: tool.name,
@@ -277,7 +268,7 @@ async function loanPage(
       : ctx.db
           .query("loans")
           .withIndex("byBorrower", (q) => q.eq("borrowerId", ctx.user._id));
-    return withPhase(await query.order("desc").paginate(paginationOpts), today);
+    return decorate(ctx, await query.order("desc").paginate(paginationOpts), today);
   }
   const query = status
     ? ctx.db
@@ -288,15 +279,54 @@ async function loanPage(
     : ctx.db
         .query("loans")
         .withIndex("byOwner", (q) => q.eq("ownerId", ctx.user._id));
-  return withPhase(await query.order("desc").paginate(paginationOpts), today);
+  return decorate(ctx, await query.order("desc").paginate(paginationOpts), today);
 }
 
-/** Attach the derived phase so the UI labels rows and buttons from one source (INV-07). */
-function withPhase<T extends { page: Doc<"loans">[] }>(result: T, today: string) {
-  return {
-    ...result,
-    page: result.page.map((loan) => ({ ...loan, phase: phaseOf(loan, today) })),
-  };
+/**
+ * Attach the derived phase and the action verdicts for the viewer, so the UI
+ * labels rows and enables buttons from the same policy the mutations run (INV-07).
+ */
+async function decorate<T extends { page: Doc<"loans">[] }>(
+  ctx: { db: QueryCtx["db"]; user: Doc<"users"> },
+  result: T,
+  today: string,
+) {
+  const actor = actorOf(ctx.user);
+  const tools = new Map<string, Doc<"tools"> | null>();
+  const approvedByTool = new Map<string, Doc<"loans">[]>();
+  const page = [];
+  for (const loan of result.page) {
+    if (!tools.has(loan.toolId)) {
+      tools.set(loan.toolId, await ctx.db.get(loan.toolId));
+      approvedByTool.set(
+        loan.toolId,
+        await ctx.db
+          .query("loans")
+          .withIndex("byToolStatus", (q) => q.eq("toolId", loan.toolId).eq("status", "approved"))
+          .take(100),
+      );
+    }
+    const tool = tools.get(loan.toolId);
+    const borrower = await ctx.db.get(loan.borrowerId);
+    page.push({
+      ...loan,
+      phase: phaseOf(loan, today),
+      actions: {
+        approve: canApprove({
+          actor,
+          loan,
+          toolActive: Boolean(tool?.active),
+          borrowerDeleted: !borrower || borrower.deletedAt !== undefined,
+          otherApproved: (approvedByTool.get(loan.toolId) ?? []).filter((other) => other._id !== loan._id),
+          today,
+        }),
+        decline: canDecline({ actor, loan, today }),
+        cancel: canCancel({ actor, loan, today }),
+        markReturned: canMarkReturned({ actor, loan, today }),
+      },
+    });
+  }
+  return { ...result, page };
 }
 
 export const mine = userQuery({

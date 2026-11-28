@@ -4,9 +4,11 @@ import {
   canCancel,
   canDecline,
   canDeleteTool,
+  canEditTool,
   canMarkReturned,
   canRemoveTool,
   canRequest,
+  canRequestTool,
   phaseOf,
   toolPhaseOf,
   type Actor,
@@ -391,5 +393,26 @@ describe("T-POL-9 expired: stored by the cron or derived before it runs", () => 
         });
       }
     }
+  });
+});
+
+describe("T-POL-10 tool-level verdicts shown on buttons", () => {
+  const tool = { ownerId: owner.id, active: true };
+
+  test("canRequestTool: own listing, removed, deleted owner, allowed", () => {
+    expect(canRequestTool({ actor: owner, tool })).toMatchObject({
+      ok: false,
+      code: "INVALID_INPUT",
+      nextStep: "Manage it under My listings.",
+    });
+    expect(outcome(canRequestTool({ actor: borrower, tool: { ...tool, active: false } }))).toBe("NOT_FOUND");
+    expect(outcome(canRequestTool({ actor: borrower, tool: { ...tool, ownerDeleted: true } }))).toBe("NOT_FOUND");
+    expect(outcome(canRequestTool({ actor: borrower, tool }))).toBe("ok");
+  });
+
+  test("canEditTool: only the owner, only while listed", () => {
+    expect(outcome(canEditTool({ actor: owner, tool }))).toBe("ok");
+    expect(outcome(canEditTool({ actor: stranger, tool }))).toBe("FORBIDDEN");
+    expect(outcome(canEditTool({ actor: owner, tool: { ...tool, active: false } }))).toBe("INVALID_STATE");
   });
 });

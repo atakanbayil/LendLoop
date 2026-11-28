@@ -4,7 +4,7 @@ export function friendlyError(error: unknown): string {
     return data.message ?? "Those dates overlap an approved loan";
   }
   if (data?.code === "INVALID_STATE") {
-    return "This request has already changed; refresh";
+    return data.message ?? "This request has already changed; refresh";
   }
   if (data?.code === "FORBIDDEN") return "You can't do that";
   if (data?.code === "INVALID_INPUT") {
