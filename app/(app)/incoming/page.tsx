@@ -11,6 +11,7 @@ export default function IncomingPage() {
   const approve = useMutation(api.loans.approve);
   const decline = useMutation(api.loans.decline);
   const markReturned = useMutation(api.loans.markReturned);
+  const cancel = useMutation(api.loans.cancel);
   const [message, setMessage] = useState<string | null>(null);
 
   async function run(action: () => Promise<unknown>) {
@@ -38,7 +39,7 @@ export default function IncomingPage() {
           status={loan.status}
           actions={
             <>
-              {loan.status === "requested" ? (
+              {loan.phase === "pending" ? (
                 <>
                   <button className="min-h-11 rounded bg-emerald-800 px-3 text-white" type="button" onClick={() => run(() => approve({ loanId: loan._id }))}>
                     Approve
@@ -48,7 +49,23 @@ export default function IncomingPage() {
                   </button>
                 </>
               ) : null}
-              {loan.status === "approved" ? (
+              {loan.phase === "expired" && loan.status === "requested" ? (
+                <p className="text-sm text-stone-600">Expired: the start date passed before you answered.</p>
+              ) : null}
+              {loan.phase === "reserved" ? (
+                <>
+                  <button className="min-h-11 rounded border border-stone-300 px-3 opacity-50" type="button" disabled aria-describedby={`not-started-${loan._id}`}>
+                    Mark returned
+                  </button>
+                  <p id={`not-started-${loan._id}`} className="text-sm text-stone-600">
+                    The loan starts {loan.startDate}. Before then, cancel the reservation instead.
+                  </p>
+                  <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => run(() => cancel({ loanId: loan._id }))}>
+                    Cancel reservation
+                  </button>
+                </>
+              ) : null}
+              {loan.phase === "out" || loan.phase === "overdue" ? (
                 <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => run(() => markReturned({ loanId: loan._id }))}>
                   Mark returned
                 </button>
