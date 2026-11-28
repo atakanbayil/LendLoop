@@ -325,3 +325,49 @@ describe("R-6 only the owner marks returned, and only after the start (D-01, F-7
     expect(page.page[0]).toMatchObject({ status: "approved", phase: "reserved" });
   });
 });
+
+describe("R-8 a deleted account can't be lent to or borrowed from (derived, no writes)", () => {
+  async function deleteAccount(w: Awaited<ReturnType<typeof world>>, externalId: string) {
+    const { internal } = await import("./_generated/api");
+    await w.t.mutation(internal.users.applyClerkEvent, {
+      svixId: `svix_delete_${externalId}`,
+      version: 1_800_000_000_000,
+      type: "user.deleted",
+      data: { id: externalId },
+    });
+  }
+
+  test("a deleted owner's tool is not listed or requestable", async () => {
+    const w = await world();
+    await deleteAccount(w, "user_owner");
+    expect(await w.t.query(api.public.listAvailableTools, {})).toHaveLength(0);
+    expect(await w.borrower.query(api.tools.list, {})).toHaveLength(0);
+    await expectCode(
+      w.borrower.mutation(api.loans.request, {
+        toolId: w.toolId,
+        startDate: addDays(w.today, 1),
+        endDate: addDays(w.today, 2),
+      }),
+      "NOT_FOUND",
+    );
+  });
+
+  test("no data is rewritten: the tool row stays active", async () => {
+    const w = await world();
+    await deleteAccount(w, "user_owner");
+    const tool = await w.t.run(async (ctx) => ctx.db.get(w.toolId));
+    expect(tool?.active).toBe(true);
+  });
+
+  test("a request from a deleted borrower can't be approved", async () => {
+    const w = await world();
+    const loanId = await w.borrower.mutation(api.loans.request, {
+      toolId: w.toolId,
+      startDate: addDays(w.today, 1),
+      endDate: addDays(w.today, 2),
+    });
+    await deleteAccount(w, "user_borrower");
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId }), "INVALID_STATE");
+    expect(await w.status(loanId)).toBe("requested");
+  });
+});
