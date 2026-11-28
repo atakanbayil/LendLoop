@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { addDays, appToday } from "@/convex/lib/dates";
+import { addDays } from "@/convex/lib/dates";
 
 export function DateRangeForm({
+  today,
   onSubmit,
 }: {
+  /** From useToday (D-13), so the picker and the server agree on the date. */
+  today: string;
   onSubmit: (startDate: string, endDate: string) => Promise<void>;
 }) {
-  const today = appToday();
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
   const [pending, setPending] = useState(false);

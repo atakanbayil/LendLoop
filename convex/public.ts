@@ -1,13 +1,14 @@
 import { v } from "convex/values";
 import { availabilityOf } from "./lib/availability";
-import { appToday } from "./lib/dates";
+import { appTimeZone } from "./lib/dates";
 import { publicQuery } from "./lib/functions";
+import { requireToday } from "./lib/today";
 import { category } from "./lib/validators";
 
 export const listAvailableTools = publicQuery({
-  args: { category: v.optional(category) },
+  args: { category: v.optional(category), today: v.string() },
   handler: async (ctx, args) => {
-    const today = appToday();
+    const today = requireToday(args.today);
     const tools = args.category
       ? await ctx.db
           .query("tools")
@@ -31,4 +32,10 @@ export const listAvailableTools = publicQuery({
     }
     return rows;
   },
+});
+
+/** The one timezone that defines "today" (D-06). The client uses it to compute the query argument. */
+export const timeZone = publicQuery({
+  args: {},
+  handler: async () => appTimeZone(),
 });

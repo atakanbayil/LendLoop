@@ -6,6 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { DateRangeForm } from "@/components/DateRangeForm";
 import { ToolCard, categoryLabel } from "@/components/ToolCard";
 import { friendlyError } from "@/lib/errors";
+import { useToday } from "@/lib/useToday";
 
 const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
 
@@ -13,7 +14,8 @@ export default function ToolsPage() {
   const [category, setCategory] = useState<(typeof categories)[number] | undefined>();
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const tools = useQuery(api.tools.list, { category });
+  const clock = useToday();
+  const tools = useQuery(api.tools.list, clock ? { category, today: clock.today } : "skip");
   const request = useMutation(api.loans.request);
 
   return (
@@ -39,6 +41,7 @@ export default function ToolsPage() {
           </button>
           {openId === tool._id ? (
             <DateRangeForm
+              today={clock?.today ?? ""}
               onSubmit={async (startDate, endDate) => {
                 setMessage(null);
                 try {

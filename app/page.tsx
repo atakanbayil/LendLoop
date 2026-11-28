@@ -6,13 +6,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { categoryLabel } from "@/components/ToolCard";
+import { useToday } from "@/lib/useToday";
 
 const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
 
 export default function Home() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const [category, setCategory] = useState<(typeof categories)[number] | undefined>();
-  const tools = useQuery(api.public.listAvailableTools, { category });
+  const clock = useToday();
+  const tools = useQuery(api.public.listAvailableTools, clock ? { category, today: clock.today } : "skip");
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">

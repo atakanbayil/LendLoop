@@ -21,7 +21,7 @@ describe("public and access", () => {
       svixId: "svix_owner",
     });
     await owner.mutation(api.tools.create, drill);
-    const rows = await t.query(api.public.listAvailableTools, {});
+    const rows = await t.query(api.public.listAvailableTools, { today: appToday() });
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "name"]);
   });
@@ -61,7 +61,7 @@ describe("public and access", () => {
     });
     await owner.mutation(api.loans.approve, { loanId });
     await owner.mutation(api.tools.remove, { toolId: removed });
-    const rows = await t.query(api.public.listAvailableTools, {});
+    const rows = await t.query(api.public.listAvailableTools, { today: appToday() });
     expect(rows.map((row) => row._id)).toEqual([visible]);
   });
 

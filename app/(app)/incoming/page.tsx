@@ -5,9 +5,15 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { LoanRow } from "@/components/LoanRow";
 import { friendlyError } from "@/lib/errors";
+import { useToday } from "@/lib/useToday";
 
 export default function IncomingPage() {
-  const { results, status, loadMore } = usePaginatedQuery(api.loans.incoming, {}, { initialNumItems: 20 });
+  const clock = useToday();
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.loans.incoming,
+    clock ? { today: clock.today } : "skip",
+    { initialNumItems: 20 },
+  );
   const approve = useMutation(api.loans.approve);
   const decline = useMutation(api.loans.decline);
   const markReturned = useMutation(api.loans.markReturned);

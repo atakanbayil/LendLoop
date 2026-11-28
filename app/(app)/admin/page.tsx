@@ -4,7 +4,10 @@ import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { isRunMissed } from "@/convex/lib/automation";
+import { minutesOfDay } from "@/convex/lib/dates";
 import { friendlyError } from "@/lib/errors";
+import { useToday } from "@/lib/useToday";
 
 const tabs = ["Loans", "Listings", "Users", "Automation"] as const;
 const statuses = ["requested", "approved", "declined", "cancelled", "expired", "returned"] as const;
@@ -14,9 +17,12 @@ export default function AdminPage() {
   const [status, setStatus] = useState<(typeof statuses)[number] | undefined>();
   const [message, setMessage] = useState<string | null>(null);
   const loans = usePaginatedQuery(api.admin.allLoans, tab === "Loans" ? { status } : "skip", { initialNumItems: 20 });
-  const listings = useQuery(api.tools.list, tab === "Listings" ? {} : "skip");
+  const clock = useToday();
+  const listings = useQuery(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip");
   const users = usePaginatedQuery(api.admin.listUsers, tab === "Users" ? {} : "skip", { initialNumItems: 20 });
-  const health = useQuery(api.admin.automationHealth, tab === "Automation" ? {} : "skip");
+  const health = useQuery(api.admin.automationHealth, tab === "Automation" && clock ? { today: clock.today } : "skip");
+  // Recomputed on every render; useToday re-renders at least every 30 s.
+  const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
   const removeListing = useMutation(api.admin.removeListing);
   const setTrusted = useMutation(api.admin.setTrustedLender);
   const retryEvent = useMutation(api.admin.retryEvent);
@@ -112,7 +118,7 @@ export default function AdminPage() {
       {tab === "Automation" ? (
         <section className="grid gap-3">
           {health === undefined ? <p>Loading automation health…</p> : null}
-          {health?.missedRun ? <p role="alert">Today&apos;s reminder run has not finished.</p> : null}
+          {missedRun ? <p role="alert">Today&apos;s reminder run has not finished.</p> : null}
           {health && health.failedEvents.length === 0 && health.uncertainReminders.length === 0 ? (
             <p>No failed events or uncertain reminders.</p>
           ) : null}

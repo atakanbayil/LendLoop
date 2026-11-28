@@ -5,6 +5,7 @@ import { declineOpenRequests } from "./loans";
 import { availabilityOf } from "./lib/availability";
 import { appToday } from "./lib/dates";
 import { canDeleteTool } from "./lib/policy";
+import { requireToday } from "./lib/today";
 import { fail, userMutation, userQuery } from "./lib/functions";
 import { category, condition } from "./lib/validators";
 
@@ -32,9 +33,9 @@ async function ownedTool(ctx: MutationCtx & { user: Doc<"users"> }, toolId: Id<"
 }
 
 export const list = userQuery({
-  args: { category: v.optional(category) },
+  args: { category: v.optional(category), today: v.string() },
   handler: async (ctx, args) => {
-    const today = appToday();
+    const today = requireToday(args.today);
     const tools = args.category
       ? await ctx.db
           .query("tools")

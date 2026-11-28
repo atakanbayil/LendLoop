@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { isRunMissed } from "./lib/automation";
+import { appTimeZone, appToday, minutesOfDay } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
 
 afterEach(() => {
@@ -301,7 +303,9 @@ describe("reminders", () => {
       svixId: "svix_admin",
     });
     await t.mutation(internal.users.setRole, { email: "admin@example.test", role: "admin" });
-    expect((await admin.query(api.admin.automationHealth, {})).missedRun).toBe(true);
+    const before = await admin.query(api.admin.automationHealth, { today: appToday() });
+    expect(before.finishedToday).toBe(false);
+    expect(isRunMissed(minutesOfDay(appTimeZone()), before.finishedToday)).toBe(true);
     await t.mutation(internal.reminders.finish, {
       requestId: "finish-1",
       runId: "run-finished",
@@ -311,8 +315,9 @@ describe("reminders", () => {
       uncertain: 0,
       ts: Date.now(),
     });
-    const after = await admin.query(api.admin.automationHealth, {});
-    expect(after.missedRun).toBe(false);
+    const after = await admin.query(api.admin.automationHealth, { today: appToday() });
+    expect(after.finishedToday).toBe(true);
+    expect(isRunMissed(minutesOfDay(appTimeZone()), after.finishedToday)).toBe(false);
     expect(after.lastRun?.runId).toBe("run-finished");
   });
 

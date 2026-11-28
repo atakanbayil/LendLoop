@@ -147,8 +147,8 @@ describe("R-1 one open loan per tool (INV-01, INV-03)", () => {
 
 describe("R-2 availability is derived from the open loan (INV-07, D-05)", () => {
   async function shown(w: Awaited<ReturnType<typeof world>>) {
-    const publicRows = await w.t.query(api.public.listAvailableTools, {});
-    const rows = await w.borrower.query(api.tools.list, {});
+    const publicRows = await w.t.query(api.public.listAvailableTools, { today: appToday() });
+    const rows = await w.borrower.query(api.tools.list, { today: appToday() });
     return { onPublic: publicRows.length, row: rows[0] };
   }
 
@@ -321,6 +321,7 @@ describe("R-6 only the owner marks returned, and only after the start (D-01, F-7
     await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 2, end: 3 });
     const page = await w.owner.query(api.loans.incoming, {
       paginationOpts: { numItems: 10, cursor: null },
+      today: w.today,
     });
     expect(page.page[0]).toMatchObject({ status: "approved", phase: "reserved" });
   });
@@ -340,8 +341,8 @@ describe("R-8 a deleted account can't be lent to or borrowed from (derived, no w
   test("a deleted owner's tool is not listed or requestable", async () => {
     const w = await world();
     await deleteAccount(w, "user_owner");
-    expect(await w.t.query(api.public.listAvailableTools, {})).toHaveLength(0);
-    expect(await w.borrower.query(api.tools.list, {})).toHaveLength(0);
+    expect(await w.t.query(api.public.listAvailableTools, { today: appToday() })).toHaveLength(0);
+    expect(await w.borrower.query(api.tools.list, { today: appToday() })).toHaveLength(0);
     await expectCode(
       w.borrower.mutation(api.loans.request, {
         toolId: w.toolId,

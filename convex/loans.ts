@@ -6,6 +6,7 @@ import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
 import { appToday, daySpan, isISODate, overlaps } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
+import { requireToday } from "./lib/today";
 import {
   canApprove,
   canCancel,
@@ -264,6 +265,7 @@ async function loanPage(
   who: "borrower" | "owner",
   status: Doc<"loans">["status"] | undefined,
   paginationOpts: { numItems: number; cursor: string | null },
+  today: string,
 ) {
   if (who === "borrower") {
     const query = status
@@ -275,7 +277,7 @@ async function loanPage(
       : ctx.db
           .query("loans")
           .withIndex("byBorrower", (q) => q.eq("borrowerId", ctx.user._id));
-    return withPhase(await query.order("desc").paginate(paginationOpts));
+    return withPhase(await query.order("desc").paginate(paginationOpts), today);
   }
   const query = status
     ? ctx.db
@@ -286,12 +288,11 @@ async function loanPage(
     : ctx.db
         .query("loans")
         .withIndex("byOwner", (q) => q.eq("ownerId", ctx.user._id));
-  return withPhase(await query.order("desc").paginate(paginationOpts));
+  return withPhase(await query.order("desc").paginate(paginationOpts), today);
 }
 
 /** Attach the derived phase so the UI labels rows and buttons from one source (INV-07). */
-function withPhase<T extends { page: Doc<"loans">[] }>(result: T) {
-  const today = appToday();
+function withPhase<T extends { page: Doc<"loans">[] }>(result: T, today: string) {
   return {
     ...result,
     page: result.page.map((loan) => ({ ...loan, phase: phaseOf(loan, today) })),
@@ -302,9 +303,10 @@ export const mine = userQuery({
   args: {
     paginationOpts: paginationOptsValidator,
     status: v.optional(loanStatus),
+    today: v.string(),
   },
   handler: async (ctx, args) => {
-    return await loanPage(ctx, "borrower", args.status, args.paginationOpts);
+    return await loanPage(ctx, "borrower", args.status, args.paginationOpts, requireToday(args.today));
   },
 });
 
@@ -312,9 +314,10 @@ export const incoming = userQuery({
   args: {
     paginationOpts: paginationOptsValidator,
     status: v.optional(loanStatus),
+    today: v.string(),
   },
   handler: async (ctx, args) => {
-    return await loanPage(ctx, "owner", args.status, args.paginationOpts);
+    return await loanPage(ctx, "owner", args.status, args.paginationOpts, requireToday(args.today));
   },
 });
 

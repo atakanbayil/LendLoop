@@ -2,11 +2,9 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { cancelReservations, declineOpenRequests } from "./loans";
 import { reenqueue } from "./outbox";
-import { appTimeZone, appToday, minutesOfDay } from "./lib/dates";
+import { requireToday } from "./lib/today";
 import { adminMutation, adminQuery, fail } from "./lib/functions";
 import { loanStatus } from "./lib/validators";
-
-const MISSED_AFTER_MINUTES = 10 * 60 + 30;
 
 export const allLoans = adminQuery({
   args: {
@@ -84,8 +82,8 @@ export const retryEvent = adminMutation({
 });
 
 export const automationHealth = adminQuery({
-  args: {},
-  handler: async (ctx) => {
+  args: { today: v.string() },
+  handler: async (ctx, args) => {
     const failedEvents = await ctx.db
       .query("outbox")
       .withIndex("byStatus", (q) => q.eq("status", "failed"))
@@ -103,14 +101,14 @@ export const automationHealth = adminQuery({
       .withIndex("byStatusLease", (q) => q.eq("status", "uncertain"))
       .take(50);
     const recentRuns = await ctx.db.query("automationRuns").order("desc").take(5);
-    const today = appToday();
+    // D-13: no clock read here. The client decides "missed" from the time of day
+    // with lib/automation.isRunMissed and this flag.
+    const today = requireToday(args.today);
     const todayRuns = await ctx.db
       .query("automationRuns")
       .withIndex("byDate", (q) => q.eq("date", today))
       .take(20);
     const finishedToday = todayRuns.some((run) => run.finishedAt !== undefined);
-    const missedRun =
-      minutesOfDay(appTimeZone()) >= MISSED_AFTER_MINUTES && !finishedToday;
     const lastRun = recentRuns.find((run) => run.finishedAt !== undefined) ?? recentRuns[0] ?? null;
     return {
       failedEvents: failedEvents.map((event) => ({
@@ -144,7 +142,7 @@ export const automationHealth = adminQuery({
             uncertain: lastRun.uncertain ?? null,
           }
         : null,
-      missedRun,
+      finishedToday,
     };
   },
 });
