@@ -60,6 +60,18 @@ describe("scan:secrets", () => {
     expect(scan(repo).status).toBe(0);
   });
 
+  test("an image digest is not a secret, a bare 64-hex value is", () => {
+    const repo = makeRepo();
+    const hex = "ab".repeat(32);
+    writeFileSync(join(repo, "compose.yml"), `image: example/app:1.0@sha${"256"}:${hex}\n`);
+    expect(scan(repo).status).toBe(0);
+    writeFileSync(join(repo, "secret.txt"), `KEY=${hex}\n`);
+    const result = scan(repo);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("secret.txt");
+    expect(result.output).not.toContain("compose.yml");
+  });
+
   test("--history finds a secret that a later commit removed", () => {
     const repo = makeRepo();
     writeFileSync(join(repo, "config.json"), JSON.stringify({ key: fakeResendKey }));
