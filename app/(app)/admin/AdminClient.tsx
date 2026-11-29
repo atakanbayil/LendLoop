@@ -46,7 +46,6 @@ function AdminConsole() {
   const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
   const removeListing = useMutation(api.admin.removeListing);
   const setTrusted = useMutation(api.admin.setTrustedLender);
-  const retryEvent = useMutation(api.admin.retryEvent);
 
   async function run(action: () => Promise<unknown>) {
     setMessage(null);
@@ -144,17 +143,6 @@ function AdminConsole() {
           {health?.failedEvents.map((event) => (
             <div key={event.eventId} className="rounded border border-stone-200 bg-white p-3">
               <p>{event.type} · {event.lastError}</p>
-              <button
-                className="mt-2 min-h-11 rounded border border-stone-300 px-3"
-                type="button"
-                onClick={() => {
-                  const old = Date.now() - event.createdAt > 24 * 60 * 60 * 1000;
-                  if (old && !window.confirm("This event is older than 24 hours. Retrying can send a second email. Continue?")) return;
-                  void run(() => retryEvent({ eventId: event.eventId }));
-                }}
-              >
-                Retry
-              </button>
             </div>
           ))}
           {health?.uncertainReminders.map((reminder) => (

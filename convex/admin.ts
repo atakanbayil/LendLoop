@@ -1,7 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { cancelReservations, declineOpenRequests } from "./loans";
-import { reenqueue } from "./outbox";
 import { canRemoveTool } from "./lib/policy";
 import { requireToday } from "./lib/today";
 import { adminMutation, adminQuery, fail } from "./lib/functions";
@@ -65,20 +64,6 @@ export const setTrustedLender = adminMutation({
     const user = await ctx.db.get(args.userId);
     if (!user) fail("NOT_FOUND");
     await ctx.db.patch(user._id, { trustedLender: args.trusted });
-  },
-});
-
-export const retryEvent = adminMutation({
-  args: { eventId: v.string() },
-  handler: async (ctx, args) => {
-    const row = await ctx.db
-      .query("outbox")
-      .withIndex("byEventId", (q) => q.eq("eventId", args.eventId))
-      .unique();
-    if (!row) fail("NOT_FOUND");
-    if (row.status !== "failed") fail("INVALID_STATE");
-    await ctx.db.patch(row._id, { status: "pending", updatedAt: Date.now() });
-    await reenqueue(ctx, row.eventId);
   },
 });
 

@@ -36,7 +36,7 @@ Open the public page and confirm it shows names and categories only. Sign in as 
 
 ## Trade-offs
 
-WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice, and Resend forgets keys after 24 hours, so Retry asks before resending an old event. A repeated `requestId` inside 10 minutes returns the stored response. WF2 handles 100 reminders per run and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so update `N8N_WEBHOOK_URL` and `N8N_WF1_URL`.
+WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 handles 100 reminders per run and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so update `N8N_WEBHOOK_URL` and `N8N_WF1_URL`.
 
 ## Docs
 

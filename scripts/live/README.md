@@ -7,7 +7,7 @@ Sign each Convex call with `scripts/sign.mjs` and `curl`. Count messages in the 
 | ID | What to do | Pass when |
 | --- | --- | --- |
 | T-INT-2 | Stop the mock inbox once so it returns 503, then let it recover, and create one request | One `mockInbox` row, outbox status `sent` |
-| T-INT-3 | `docker compose stop n8n`, create a request, restart n8n, press admin Retry | `failed` after 4 attempts, then `sent`, one message |
+| T-INT-3 | `docker compose stop n8n`, create a request, restart n8n | `failed` after 4 attempts, listed under admin Automation and reported by WF0; no message, and nothing resends it |
 | T-LIVE-1 | `curl` an unsigned `POST /reminders/due` | HTTP 401 |
 | T-LIVE-2 | POST the WF1 webhook `/webhook/lendloop-events` with a bad `X-Signature` | HTTP 401, no `mockInbox` row, WF0 does not run |
 | T-LIVE-3 | Run the published WF2 twice on the same Istanbul day for one overdue loan | One reminder for that loan |

@@ -51,18 +51,6 @@ export async function enqueueEvent(
   return eventId;
 }
 
-export async function reenqueue(ctx: MutationCtx, eventId: string) {
-  await notifyPool.enqueueAction(
-    ctx,
-    internal.outbox.sendEvent,
-    { eventId },
-    {
-      onComplete: internal.outbox.onSendComplete,
-      context: { eventId },
-    },
-  );
-}
-
 export const loadForSend = internalQuery({
   args: { eventId: v.string() },
   handler: async (ctx, args) => {
