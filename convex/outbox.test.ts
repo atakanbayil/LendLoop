@@ -1,6 +1,7 @@
 import type { WorkId } from "@convex-dev/workpool";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import * as adminModule from "./admin";
 import { addDays, appToday } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
 
@@ -153,14 +154,8 @@ describe("outbox", () => {
     expect(inbox).toHaveLength(1);
   });
 
-  test("T-INT-3-unit retry after four failures sends once", async () => {
-    let fail = true;
-    let calls = 0;
-    vi.stubGlobal("fetch", async () => {
-      calls += 1;
-      if (fail) return new Response("down", { status: 500 });
-      return new Response(JSON.stringify({ sent: true }), { status: 200 });
-    });
+  test("T-INT-3-unit after four failures the event stays failed and visible, with no resend path", async () => {
+    vi.stubGlobal("fetch", async () => new Response("down", { status: 500 }));
     const t = setup();
     const { owner, event } = await requested(t);
     for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -169,16 +164,12 @@ describe("outbox", () => {
       ).rejects.toThrow();
     }
     await finish(t, event.eventId, { kind: "failed", error: "notifier 500" });
-    await t.mutation(internal.users.setRole, {
-      email: "owner@example.test",
-      role: "admin",
-    });
-    await owner.mutation(api.admin.retryEvent, { eventId: event.eventId });
-    fail = false;
-    await t.action(internal.outbox.sendEvent, { eventId: event.eventId });
-    await finish(t, event.eventId, { kind: "success", returnValue: { sent: true } });
     const row = await t.run(async (ctx) => ctx.db.get(event._id));
-    expect(row?.status).toBe("sent");
-    expect(calls).toBeGreaterThanOrEqual(5);
+    expect(row?.status).toBe("failed");
+    await t.mutation(internal.users.setRole, { email: "owner@example.test", role: "admin" });
+    const health = await owner.query(api.admin.automationHealth, { today: appToday() });
+    expect(health.failedEvents.map((failed) => failed.eventId)).toContain(event.eventId);
+    // A resend could fall outside Resend's 24 h idempotency window and mail twice.
+    expect(Object.keys(adminModule)).not.toContain("retryEvent");
   });
 });
