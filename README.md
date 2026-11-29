@@ -43,7 +43,7 @@ WF1 answers after the email is sent, so a Convex action waits a few seconds. A n
 - Convex and n8n sign every call to each other with HMAC-SHA256 over the raw body, one secret per direction. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response.
 - Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
 - Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces.
-- The public page shows tool names and categories only. Event emails carry the recipient's email and name, the tool name, and the dates. Reminder emails carry no name. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
+- The public page shows tool names and categories only. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
 
 Details: [Security](docs/SECURITY.md).
 

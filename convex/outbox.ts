@@ -76,7 +76,6 @@ export const loadForSend = internalQuery({
       startDate: loan.startDate,
       endDate: loan.endDate,
       to: recipient.email,
-      toName: recipient.name,
     };
   },
 });
@@ -89,7 +88,6 @@ function eventBody(payload: {
   startDate: string;
   endDate: string;
   to: string;
-  toName: string;
 }): string {
   return JSON.stringify({
     ts: payload.ts,
@@ -99,7 +97,6 @@ function eventBody(payload: {
     startDate: payload.startDate,
     endDate: payload.endDate,
     to: payload.to,
-    toName: payload.toName,
   });
 }
 

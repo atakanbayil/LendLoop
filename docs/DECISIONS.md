@@ -26,6 +26,8 @@ The status mutation writes the outbox row and enqueues the workpool action toget
 
 Convex already retries. n8n does not acknowledge before the email exists.
 
+Rule: a WF1 email body depends only on fixed event data (type, tool name, dates), so every attempt under one `eventId` sends the same payload. The recipient's name is not sent to n8n. No template names the other party today; one that did would read that name live, which is an accepted edge case because WF1's attempts are seconds apart (1 s, 2 s, 4 s). The recipient's address is also read at send time, under the same reasoning.
+
 ## D7. WF2 claim, send, ack
 
 `requestId` is `{runId}:{step}:{loanId}`. A repeated id returns the stored response. An expired lease is reclaimed only when `NOTIFIER_IDEMPOTENT` is not `false`.
