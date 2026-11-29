@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "scan:secrets": "node scripts/scan-secrets.mjs",
+    "scan:secrets:history": "node scripts/scan-secrets.mjs --history",
     "seed:dev": "node scripts/seed-dev.mjs"
   },
   "dependencies": {

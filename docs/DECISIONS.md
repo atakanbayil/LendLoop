@@ -55,7 +55,7 @@ Webhook and reminder bodies carry the fields that step uses. n8n saves no succes
 ## Deviations logged during execution
 
 - Extra indexes, required because queries must not filter or collect unbounded rows: `users.byEmail`, `loans.byBorrowerStatus`, `loans.byOwnerStatus`, `mockInbox.byAt`.
-- `scan:secrets` skips the 64-hex check for `n8n/vectors.json` and `package-lock.json`. Those files hold published test vectors and a lockfile, not credentials. Webhook and Resend prefixes are still scanned everywhere.
+- `scan:secrets` skips the 64-hex check for `n8n/vectors.json` and `package-lock.json`. Those files hold published test vectors and a lockfile, not credentials. Webhook, Resend and Clerk secret key prefixes are still scanned everywhere.
 - `purgeReceipts` deletes up to 500 rows per table per run so one table cannot starve the others.
 - Workpool is imported from `@convex-dev/workpool/convex.config.js`, the path the installed package exports.
 - The local Convex deployment was created with `CONVEX_AGENT_MODE=anonymous` so codegen and unit tests could run before a Clerk login. `CLERK_JWT_ISSUER_DOMAIN` is a placeholder until the Clerk Frontend API URL is set.

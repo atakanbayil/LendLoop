@@ -8,7 +8,7 @@ Every Convex to n8n call and every n8n to Convex call is `POST` with HMAC-SHA256
 
 ## Secrets
 
-Secrets live in `.env.local`, the Convex deployment environment, and n8n credentials. Workflow JSON stores credential names, not values. `npm run scan:secrets` fails if it finds a webhook signing prefix, a Resend key prefix, or a 64-hex literal outside the published HMAC vectors.
+Secrets live in `.env.local`, the Convex deployment environment, and n8n credentials. Workflow JSON stores credential names, not values. `npm run scan:secrets` fails if a tracked or untracked (not git-ignored) file holds a webhook signing prefix, a Resend key, a Clerk secret key, or a 64-hex literal outside the published HMAC vectors. `npm run scan:secrets:history` runs the same checks on every file version in every commit.
 
 ## RBAC
 
