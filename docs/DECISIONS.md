@@ -59,4 +59,4 @@ Webhook and reminder bodies carry the fields that step uses. n8n saves no succes
 - `purgeReceipts` deletes up to 500 rows per table per run so one table cannot starve the others.
 - Workpool is imported from `@convex-dev/workpool/convex.config.js`, the path the installed package exports.
 - The local Convex deployment was created with `CONVEX_AGENT_MODE=anonymous` so codegen and unit tests could run before a Clerk login. `CLERK_JWT_ISSUER_DOMAIN` is a placeholder until the Clerk Frontend API URL is set.
-- The cloudflared service uses the image tag `latest` because the plan named the image without a digest.
+- The cloudflared image is pinned to `2026.11.1` and its multi-arch digest. The newest release (2026.11.2) was under seven days old when pinned. n8n is pinned to `2.48.7`.
