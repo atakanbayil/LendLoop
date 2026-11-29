@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "./StatusBadge";
 
 const categoryLabels: Record<string, string> = {
@@ -43,6 +44,7 @@ export function ToolCard({
   phase,
   from,
   until,
+  status,
   children,
 }: {
   name: string;
@@ -54,25 +56,33 @@ export function ToolCard({
   phase?: "available" | "reserved" | "out" | "overdue" | "removed";
   from?: string;
   until?: string;
+  /** Badge to show when the card is not about availability (My listings). */
+  status?: string;
   children?: ReactNode;
 }) {
+  const badge = status ?? (available === undefined ? null : available ? "available" : phase === "out" || phase === undefined ? "out" : phase);
   return (
-    <article className="rounded-lg border border-stone-200 bg-white p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{name}</h2>
-          <p className="text-sm text-stone-600">
+    <Card>
+      <CardHeader>
+        <div className="min-w-0">
+          <CardTitle>{name}</CardTitle>
+          <CardDescription>
             {categoryLabel(category)}
             {condition ? ` · ${condition}` : ""}
             {ownerName ? ` · ${ownerName}` : ""}
-          </p>
+          </CardDescription>
         </div>
-        {trustedLender ? <StatusBadge status="trusted" /> : null}
-      </div>
-      {available !== undefined ? (
-        <p className="mt-2 text-sm">{availabilityLabel(available, phase, from, until)}</p>
-      ) : null}
-      {children}
-    </article>
+        <div className="flex flex-col items-end gap-1">
+          {badge ? <StatusBadge status={badge} /> : null}
+          {trustedLender ? <StatusBadge status="trusted" /> : null}
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-3">
+        {available !== undefined && !available ? (
+          <p className="text-sm text-stone-700">{availabilityLabel(available, phase, from, until)}</p>
+        ) : null}
+        {children}
+      </CardContent>
+    </Card>
   );
 }

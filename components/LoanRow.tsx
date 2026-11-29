@@ -1,7 +1,9 @@
 "use client";
 
+import { CalendarDays } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ActivityLine } from "./ActivityLine";
 import { StatusBadge } from "./StatusBadge";
 
@@ -21,20 +23,21 @@ export function LoanRow({
   actions?: ReactNode;
 }) {
   return (
-    <article className="rounded-lg border border-stone-200 bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{toolName}</h2>
-          <p className="text-sm text-stone-600">
+    <Card>
+      <CardHeader>
+        <div className="min-w-0">
+          <CardTitle>{toolName}</CardTitle>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-stone-700">
+            <CalendarDays aria-hidden className="size-4 shrink-0" />
             {startDate} to {endDate}
           </p>
         </div>
         <StatusBadge status={status} />
-      </div>
-      {actions ? <div className="mt-3 flex flex-wrap gap-2">{actions}</div> : null}
-      <div className="mt-3">
+      </CardHeader>
+      {actions ? <CardContent className="flex flex-wrap items-center gap-3 pt-1">{actions}</CardContent> : null}
+      <CardFooter>
         <ActivityLine loanId={loanId} />
-      </div>
-    </article>
+      </CardFooter>
+    </Card>
   );
 }
