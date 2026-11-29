@@ -30,6 +30,8 @@ Convex already retries. n8n does not acknowledge before the email exists.
 
 `requestId` is `{runId}:{step}:{loanId}`. A repeated id returns the stored response. An expired lease is reclaimed only when `NOTIFIER_IDEMPOTENT` is not `false`.
 
+The reminder body depends only on fields fixed on the loan (tool name, end date), so every send under one `rem:{loanId}:{day}` key carries the same payload. The recipient's name is not in it. If the borrower changes their email address the same day, a retry under the same key carries a different `to`. Resend answers `409 invalid_idempotent_request` to each of the node's three attempts, so nothing is sent, the ack marks the reminder failed, and the run ends in Stop And Error, which WF0 reports. The next day's reminder goes to the new address.
+
 ## D8. Convex owns time
 
 `APP_TIMEZONE=Europe/Istanbul`. Overdue means `endDate < today`.

@@ -90,7 +90,6 @@ export const due = internalMutation({
           loanId: loan._id,
           reminderKey: key,
           to: borrower.email,
-          toName: borrower.name,
           toolName: loan.toolName,
           endDate: loan.endDate,
         });

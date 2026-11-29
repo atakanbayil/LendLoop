@@ -195,7 +195,7 @@
         "headerParameters": { "parameters": [{ "name": "Idempotency-Key", "value": "={{$('Claim body').item.json.reminderKey}}" }] },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ from: $('Set Config').item.json.fromAddress, to: [$('Claim body').item.json.to], subject: 'Please return ' + $('Claim body').item.json.toolName, text: $('Claim body').item.json.toName + ', ' + $('Claim body').item.json.toolName + ' was due back on ' + $('Claim body').item.json.endDate + '. Please return it to its owner.' }) }}",
+        "jsonBody": "={{ JSON.stringify({ from: $('Set Config').item.json.fromAddress, to: [$('Claim body').item.json.to], subject: 'Please return ' + $('Claim body').item.json.toolName, text: $('Claim body').item.json.toolName + ' was due back on ' + $('Claim body').item.json.endDate + '. Please return it to its owner.' }) }}",
         "options": { "timeout": 10000 }
       },
       "id": "wf2-send",
