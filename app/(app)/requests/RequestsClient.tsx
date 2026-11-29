@@ -3,8 +3,12 @@
 import { useMutation, usePaginatedQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { Inbox } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
+import { EmptyState } from "@/components/EmptyState";
 import { LoanRow } from "@/components/LoanRow";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { friendlyError } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
@@ -22,10 +26,18 @@ export function RequestsClient() {
 
   return (
     <main className="grid gap-4">
-      <h1 className="text-2xl font-semibold">My requests</h1>
-      {message ? <p role="alert">{message}</p> : null}
-      {status === "LoadingFirstPage" ? <p>Loading your requests…</p> : null}
-      {status !== "LoadingFirstPage" && results.length === 0 ? <p>You have not requested a tool.</p> : null}
+      <h1 className="text-2xl font-semibold text-stone-900">My requests</h1>
+      {message ? (
+        <Alert tone="error" role="alert">
+          {message}
+        </Alert>
+      ) : null}
+      {status === "LoadingFirstPage" ? <p className="text-stone-700">Loading your requests…</p> : null}
+      {status !== "LoadingFirstPage" && results.length === 0 ? (
+        <EmptyState icon={Inbox} title="You have not requested a tool.">
+          Browse the tools and send a request.
+        </EmptyState>
+      ) : null}
       {results.map((loan) => (
         <LoanRow
           key={loan._id}
@@ -53,9 +65,9 @@ export function RequestsClient() {
         />
       ))}
       {status === "CanLoadMore" ? (
-        <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => loadMore(20)}>
+        <Button className="w-fit" onClick={() => loadMore(20)}>
           Load more
-        </button>
+        </Button>
       ) : null}
     </main>
   );

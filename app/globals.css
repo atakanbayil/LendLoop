@@ -3,7 +3,7 @@
 :root {
   /* One light theme everywhere: the cards and buttons are designed for it. */
   color-scheme: light;
-  --background: #ffffff;
+  --background: #fafaf9;
   --foreground: #171717;
 }
 
@@ -17,5 +17,5 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
 }

@@ -2,59 +2,67 @@
 
 import { SignInButton } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
+import { Wrench } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { CategoryFilter, type Category } from "@/components/CategoryFilter";
+import { EmptyState } from "@/components/EmptyState";
 import { categoryLabel } from "@/components/ToolCard";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToday } from "@/lib/useToday";
-
-const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
 
 export default function Home() {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const [category, setCategory] = useState<(typeof categories)[number] | undefined>();
+  const [category, setCategory] = useState<Category | undefined>();
   const clock = useToday();
   const tools = useQuery(api.public.listAvailableTools, clock ? { category, today: clock.today } : "skip");
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold">LendLoop</h1>
-          <p className="mt-2 text-lg">Borrow what you need. Lend what you don&apos;t.</p>
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-semibold text-stone-900">LendLoop</h1>
+          <p className="mt-2 text-lg text-stone-700">Borrow what you need. Lend what you don&apos;t.</p>
         </div>
         {isLoading ? null : isAuthenticated ? (
-          <Link className="inline-flex min-h-11 items-center rounded bg-emerald-800 px-4 text-white" href="/tools">
+          <Link className={buttonVariants({ variant: "primary" })} href="/tools">
             Open the board
           </Link>
         ) : (
           <SignInButton mode="modal">
-            <button className="min-h-11 rounded bg-emerald-800 px-4 text-white" type="button">
-              Sign in to lend or borrow
-            </button>
+            <Button variant="primary">Sign in to lend or borrow</Button>
           </SignInButton>
         )}
       </header>
-      <div className="flex flex-wrap gap-2">
-        <button className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setCategory(undefined)}>
-          All
-        </button>
-        {categories.map((item) => (
-          <button key={item} className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setCategory(item)}>
-            {categoryLabel(item)}
-          </button>
-        ))}
-      </div>
-      {tools === undefined ? <p>Loading tools…</p> : null}
-      {tools?.length === 0 ? <p>No tools are available right now.</p> : null}
-      <ul className="grid gap-3">
-        {tools?.map((tool) => (
-          <li key={tool._id} className="rounded-lg border border-stone-200 bg-white p-4">
-            <p className="font-semibold">{tool.name}</p>
-            <p className="text-sm text-stone-600">{categoryLabel(tool.category)}</p>
-          </li>
-        ))}
-      </ul>
+      <CategoryFilter value={category} onChange={setCategory} />
+      {tools === undefined ? <p className="text-stone-700">Loading tools…</p> : null}
+      {tools?.length === 0 ? (
+        <EmptyState icon={Wrench} title="No tools are available right now.">
+          {isAuthenticated ? (
+            <Link className="font-medium text-emerald-800 underline underline-offset-2" href="/listings">
+              List a tool
+            </Link>
+          ) : null}
+        </EmptyState>
+      ) : null}
+      {tools && tools.length > 0 ? (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {tools.map((tool) => (
+            <li key={tool._id} className="min-w-0">
+              <Card className="h-full">
+                <CardHeader className="pb-4">
+                  <div className="min-w-0">
+                    <CardTitle>{tool.name}</CardTitle>
+                    <CardDescription>{categoryLabel(tool.category)}</CardDescription>
+                  </div>
+                </CardHeader>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </main>
   );
 }

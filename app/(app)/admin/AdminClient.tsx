@@ -8,7 +8,14 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { isRunMissed } from "@/convex/lib/automation";
 import { canAdminister } from "@/convex/lib/policy";
 import { minutesOfDay } from "@/convex/lib/dates";
+import { ShieldAlert } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
+import { StatusBadge } from "@/components/StatusBadge";
+import { Alert } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { fieldClass, labelClass } from "@/components/ui/field";
+import { cn } from "@/lib/cn";
 import { friendlyError } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
@@ -17,16 +24,19 @@ const statuses = ["requested", "approved", "declined", "cancelled", "expired", "
 
 export function AdminClient() {
   const me = useQuery(api.users.me);
-  if (me === undefined) return <p>Loading…</p>;
+  if (me === undefined) return <p className="text-stone-700">Loading…</p>;
   // Same verdict as the server's admin wrappers. Non-admins never subscribe to admin queries.
   const verdict = me ? canAdminister(me) : canAdminister({ role: "user" });
   if (!verdict.ok) {
     return (
-      <main className="grid gap-3">
-        <h1 className="text-2xl font-semibold">{verdict.reason}</h1>
-        <Link className="inline-flex min-h-11 w-fit items-center rounded border border-stone-300 px-4" href="/">
-          Go to the home page
-        </Link>
+      <main>
+        <Card className="max-w-lg items-start gap-3 p-6">
+          <ShieldAlert aria-hidden className="size-8 text-stone-600" />
+          <h1 className="text-2xl font-semibold text-stone-900">{verdict.reason}</h1>
+          <Link className={buttonVariants({ variant: "secondary" })} href="/">
+            Go to the home page
+          </Link>
+        </Card>
       </main>
     );
   }
@@ -56,23 +66,33 @@ function AdminConsole() {
     }
   }
 
+  const tabClass = (active: boolean) =>
+    cn(
+      "inline-flex min-h-11 items-center rounded-md px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-800",
+      active ? "bg-stone-900 text-white" : "text-stone-800 hover:bg-stone-200",
+    );
+
   return (
     <main className="grid gap-4">
-      <h1 className="text-2xl font-semibold">Admin</h1>
-      <div className="flex flex-wrap gap-2">
+      <h1 className="text-2xl font-semibold text-stone-900">Admin</h1>
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-stone-100 p-1" role="group" aria-label="Admin sections">
         {tabs.map((item) => (
-          <button key={item} className="min-h-11 rounded border border-stone-300 px-3" type="button" onClick={() => setTab(item)}>
+          <button key={item} className={tabClass(tab === item)} aria-pressed={tab === item} type="button" onClick={() => setTab(item)}>
             {item}
           </button>
         ))}
       </div>
-      {message ? <p role="alert">{message}</p> : null}
+      {message ? (
+        <Alert tone="error" role="alert">
+          {message}
+        </Alert>
+      ) : null}
       {tab === "Loans" ? (
         <section className="grid gap-3">
-          <label className="grid gap-1 text-sm">
+          <label className={`${labelClass} max-w-xs`}>
             Status
             <select
-              className="min-h-11 rounded border border-stone-300 px-3"
+              className={fieldClass}
               value={status ?? ""}
               onChange={(event) => setStatus((event.target.value || undefined) as typeof status)}
             >
@@ -82,23 +102,28 @@ function AdminConsole() {
               ))}
             </select>
           </label>
-          {loans.status === "LoadingFirstPage" ? <p>Loading loans…</p> : null}
-          {loans.status !== "LoadingFirstPage" && loans.results.length === 0 ? <p>No loans match this filter.</p> : null}
+          {loans.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading loans…</p> : null}
+          {loans.status !== "LoadingFirstPage" && loans.results.length === 0 ? <p className="text-stone-700">No loans match this filter.</p> : null}
           {loans.results.map((loan) => (
-            <p key={loan._id} className="rounded border border-stone-200 bg-white p-3">
-              {loan.toolName} · {loan.startDate} to {loan.endDate} · {loan.status}
-            </p>
+            <div key={loan._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
+              <span className="min-w-0 break-words">
+                <span className="font-medium text-stone-900">{loan.toolName}</span>
+                <span className="text-stone-700"> · {loan.startDate} to {loan.endDate}</span>
+              </span>
+              <StatusBadge status={loan.status} />
+            </div>
           ))}
         </section>
       ) : null}
       {tab === "Listings" ? (
         <section className="grid gap-3">
-          {listings === undefined ? <p>Loading listings…</p> : null}
-          {listings?.length === 0 ? <p>No active listings.</p> : null}
+          {listings === undefined ? <p className="text-stone-700">Loading listings…</p> : null}
+          {listings?.length === 0 ? <p className="text-stone-700">No active listings.</p> : null}
           {listings?.map((tool) => (
-            <div key={tool._id} className="flex items-center justify-between gap-3 rounded border border-stone-200 bg-white p-3">
-              <p>{tool.name}</p>
+            <div key={tool._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
+              <span className="min-w-0 break-words font-medium text-stone-900">{tool.name}</span>
               <ActionButton
+                danger
                 label="Remove"
                 verdict={tool.actions.adminRemove}
                 onClick={() => {
@@ -113,44 +138,59 @@ function AdminConsole() {
       ) : null}
       {tab === "Users" ? (
         <section className="grid gap-3">
-          {users.status === "LoadingFirstPage" ? <p>Loading users…</p> : null}
-          {users.status !== "LoadingFirstPage" && users.results.length === 0 ? <p>No users yet.</p> : null}
+          {users.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading users…</p> : null}
+          {users.status !== "LoadingFirstPage" && users.results.length === 0 ? <p className="text-stone-700">No users yet.</p> : null}
           {users.results.map((user) => (
-            <label key={user._id} className="flex min-h-11 items-center justify-between gap-3 rounded border border-stone-200 bg-white px-3">
-              <span>
-                {user.name} · {user.role}
-                {user.deletedAt ? " · deleted" : ""}
+            <label key={user._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
+              <span className="min-w-0 break-words">
+                <span className="font-medium text-stone-900">{user.name}</span>
+                <span className="text-stone-700">
+                  {" "}· {user.role}
+                  {user.deletedAt ? " · deleted" : ""}
+                </span>
               </span>
-              <input
-                type="checkbox"
-                aria-label={`Trusted lender ${user.name}`}
-                checked={user.trustedLender}
-                onChange={(event) => {
-                  void run(() => setTrusted({ userId: user._id as Id<"users">, trusted: event.target.checked }));
-                }}
-              />
+              <span className="inline-flex items-center gap-2 text-sm text-stone-800">
+                Trusted lender
+                <input
+                  type="checkbox"
+                  className="size-5 accent-emerald-800"
+                  aria-label={`Trusted lender ${user.name}`}
+                  checked={user.trustedLender}
+                  onChange={(event) => {
+                    void run(() => setTrusted({ userId: user._id as Id<"users">, trusted: event.target.checked }));
+                  }}
+                />
+              </span>
             </label>
           ))}
         </section>
       ) : null}
       {tab === "Automation" ? (
         <section className="grid gap-3">
-          {health === undefined ? <p>Loading automation health…</p> : null}
-          {missedRun ? <p role="alert">Today&apos;s reminder run has not finished.</p> : null}
+          {health === undefined ? <p className="text-stone-700">Loading automation health…</p> : null}
+          {missedRun ? (
+            <Alert tone="error" role="alert">
+              Today&apos;s reminder run has not finished.
+            </Alert>
+          ) : null}
           {health && health.failedEvents.length === 0 && health.uncertainReminders.length === 0 ? (
-            <p>No failed events or uncertain reminders.</p>
+            <Alert tone="success">No failed events or uncertain reminders.</Alert>
           ) : null}
           {health?.failedEvents.map((event) => (
-            <div key={event.eventId} className="rounded border border-stone-200 bg-white p-3">
-              <p>{event.type} · {event.lastError}</p>
-            </div>
+            <Alert key={event.eventId} tone="error">
+              Failed event: {event.type} · {event.lastError}
+            </Alert>
           ))}
           {health?.uncertainReminders.map((reminder) => (
-            <p key={reminder.key} className="rounded border border-stone-200 bg-white p-3">
+            <Alert key={reminder.key}>
               Uncertain reminder {reminder.key} {reminder.detail ?? ""}
-            </p>
+            </Alert>
           ))}
-          {health?.lastRun ? <p>Last run {health.lastRun.runId} on {health.lastRun.date}</p> : null}
+          {health?.lastRun ? (
+            <p className="text-sm text-stone-700">
+              Last run {health.lastRun.runId} on {health.lastRun.date}
+            </p>
+          ) : null}
         </section>
       ) : null}
     </main>

@@ -4,8 +4,14 @@ import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { PackageOpen } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
-import { ToolCard } from "@/components/ToolCard";
+import { EmptyState } from "@/components/EmptyState";
+import { ToolCard, categoryLabel } from "@/components/ToolCard";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { fieldClass, labelClass } from "@/components/ui/field";
 import { friendlyError } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
@@ -44,70 +50,83 @@ export function ListingsClient() {
 
   return (
     <main className="grid gap-4">
-      <h1 className="text-2xl font-semibold">My listings</h1>
-      {message ? <p role="alert">{message}</p> : null}
-      <form className="grid gap-3 rounded-lg border border-stone-200 bg-white p-4" onSubmit={submit}>
-        <label className="grid gap-1 text-sm">
-          Name
-          <input className="min-h-11 rounded border border-stone-300 px-3" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label className="grid gap-1 text-sm">
-          Category
-          <select className="min-h-11 rounded border border-stone-300 px-3" value={category} onChange={(event) => setCategory(event.target.value as typeof category)}>
-            {categories.map((item) => (
-              <option key={item} value={item}>{item}</option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          Condition
-          <select className="min-h-11 rounded border border-stone-300 px-3" value={condition} onChange={(event) => setCondition(event.target.value as typeof condition)}>
-            {conditions.map((item) => (
-              <option key={item} value={item}>{item}</option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          Description
-          <textarea className="min-h-24 rounded border border-stone-300 px-3 py-2" maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} />
-        </label>
-        <button className="min-h-11 rounded bg-emerald-800 px-4 text-white" type="submit">
-          {editing ? "Save changes" : "List this tool"}
-        </button>
-      </form>
-      {tools === undefined ? <p>Loading your listings…</p> : null}
-      {tools?.length === 0 ? <p>You have not listed a tool yet.</p> : null}
-      {tools?.map((tool) => (
-        <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition}>
-          <p className="mt-2 text-sm">{tool.active ? "Active" : "Removed"}</p>
-          <div className="mt-3 flex gap-2">
-            <ActionButton
-              label="Edit"
-              verdict={tool.actions.edit}
-              onClick={() => {
-                setEditing(tool._id);
-                setName(tool.name);
-                setCategory(tool.category);
-                setCondition(tool.condition);
-                setDescription(tool.description);
-              }}
-            />
-            <ActionButton
-              label="Remove"
-              verdict={tool.actions.remove}
-              onClick={async () => {
-                if (!window.confirm(`Remove ${tool.name}?`)) return;
-                setMessage(null);
-                try {
-                  await remove({ toolId: tool._id });
-                } catch (error) {
-                  setMessage(friendlyError(error));
-                }
-              }}
-            />
-          </div>
-        </ToolCard>
-      ))}
+      <h1 className="text-2xl font-semibold text-stone-900">My listings</h1>
+      {message ? (
+        <Alert tone="error" role="alert">
+          {message}
+        </Alert>
+      ) : null}
+      <Card>
+        <CardHeader>
+          <CardTitle>{editing ? "Edit listing" : "List a tool"}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={submit}>
+            <label className={labelClass}>
+              Name
+              <input className={fieldClass} required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
+            </label>
+            <label className={labelClass}>
+              Category
+              <select className={fieldClass} value={category} onChange={(event) => setCategory(event.target.value as typeof category)}>
+                {categories.map((item) => (
+                  <option key={item} value={item}>{categoryLabel(item)}</option>
+                ))}
+              </select>
+            </label>
+            <label className={labelClass}>
+              Condition
+              <select className={fieldClass} value={condition} onChange={(event) => setCondition(event.target.value as typeof condition)}>
+                {conditions.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+            </label>
+            <label className={`${labelClass} sm:col-span-2`}>
+              Description
+              <textarea className={`${fieldClass} min-h-24 py-2`} maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} />
+            </label>
+            <Button variant="primary" type="submit" className="sm:col-span-2 sm:w-fit">
+              {editing ? "Save changes" : "List this tool"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+      {tools === undefined ? <p className="text-stone-700">Loading your listings…</p> : null}
+      {tools?.length === 0 ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {tools?.map((tool) => (
+          <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition} status={tool.active ? "active" : "removed"}>
+            <div className="mt-auto flex flex-wrap items-start gap-3">
+              <ActionButton
+                label="Edit"
+                verdict={tool.actions.edit}
+                onClick={() => {
+                  setEditing(tool._id);
+                  setName(tool.name);
+                  setCategory(tool.category);
+                  setCondition(tool.condition);
+                  setDescription(tool.description);
+                }}
+              />
+              <ActionButton
+                danger
+                label="Remove"
+                verdict={tool.actions.remove}
+                onClick={async () => {
+                  if (!window.confirm(`Remove ${tool.name}?`)) return;
+                  setMessage(null);
+                  try {
+                    await remove({ toolId: tool._id });
+                  } catch (error) {
+                    setMessage(friendlyError(error));
+                  }
+                }}
+              />
+            </div>
+          </ToolCard>
+        ))}
+      </div>
     </main>
   );
 }

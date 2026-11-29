@@ -1,12 +1,17 @@
 "use client";
 
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+
 export default function AppError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <div className="grid gap-3">
-      <p>Something went wrong. Try again.</p>
-      <button className="min-h-11 w-fit rounded border border-stone-300 px-4" type="button" onClick={reset}>
+    <div className="grid max-w-md gap-3">
+      <Alert tone="error" role="alert">
+        Something went wrong. Try again.
+      </Alert>
+      <Button className="w-fit" onClick={reset}>
         Retry
-      </button>
+      </Button>
     </div>
   );
 }
