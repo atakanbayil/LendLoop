@@ -221,6 +221,8 @@ export const cancel = userMutation({
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
     must(canCancel({ actor: actorOf(ctx.user), loan, today: appToday() }));
+    // Safe only after canCancel: the caller is the borrower or the owner, and an
+    // owner can't withdraw a pending request. Tested in invariants.test.ts.
     const recipientId =
       ctx.user._id === loan.borrowerId ? loan.ownerId : loan.borrowerId;
     await patchStatus(

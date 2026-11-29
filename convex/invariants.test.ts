@@ -372,3 +372,45 @@ describe("R-8 a deleted account can't be lent to or borrowed from (derived, no w
     expect(await w.status(loanId)).toBe("requested");
   });
 });
+
+describe("cancel notifies the other party (relies on canCancel running first)", () => {
+  async function cancelledEvent(w: Awaited<ReturnType<typeof world>>, loanId: Id<"loans">) {
+    const events = await w.t.run(async (ctx) =>
+      ctx.db.query("outbox").withIndex("byLoan", (q) => q.eq("loanId", loanId)).collect(),
+    );
+    const cancelled = events.filter((event) => event.type === "request.cancelled");
+    expect(cancelled).toHaveLength(1);
+    return cancelled[0];
+  }
+
+  test("borrower withdraws a pending request: the owner is told", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 2, end: 3 });
+    await w.borrower.mutation(api.loans.cancel, { loanId });
+    expect((await cancelledEvent(w, loanId)).recipientId).toBe(await w.userId("user_owner"));
+  });
+
+  test("owner cancels a reservation: the borrower is told", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 2, end: 3 });
+    await w.owner.mutation(api.loans.cancel, { loanId });
+    expect((await cancelledEvent(w, loanId)).recipientId).toBe(await w.userId("user_borrower"));
+  });
+
+  test("borrower cancels a reservation: the owner is told", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 2, end: 3 });
+    await w.borrower.mutation(api.loans.cancel, { loanId });
+    expect((await cancelledEvent(w, loanId)).recipientId).toBe(await w.userId("user_owner"));
+  });
+
+  test("an owner withdrawing a pending request is refused before any event is written", async () => {
+    const w = await world();
+    const loanId = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 2, end: 3 });
+    await expectCode(w.owner.mutation(api.loans.cancel, { loanId }), "FORBIDDEN");
+    const events = await w.t.run(async (ctx) =>
+      ctx.db.query("outbox").withIndex("byLoan", (q) => q.eq("loanId", loanId)).collect(),
+    );
+    expect(events).toHaveLength(0);
+  });
+});
