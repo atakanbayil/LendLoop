@@ -15,7 +15,8 @@ const patterns = [
   { name: "resend key", re: /re_[A-Za-z0-9]{8,}/ },
   { name: "clerk secret key", re: new RegExp("sk_" + "(test|live)_[A-Za-z0-9]{20,}") },
 ];
-const hex = /\b[0-9a-fA-F]{64}\b/;
+// A sha256 image digest (`@sha256:<hex>`) is a public content hash, not a secret.
+const hex = /(?<!sha256:)\b[0-9a-fA-F]{64}\b/;
 
 function git(args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
