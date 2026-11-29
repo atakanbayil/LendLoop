@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { isRunMissed } from "./lib/automation";
 import { appTimeZone, appToday, minutesOfDay } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
+import wf2 from "../n8n/wf2-overdue.json";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -374,4 +375,41 @@ describe("reminders", () => {
     });
     expect(result).toEqual({ status: 400, body: { error: "bad_request" } });
   });
+
+  test("(c) the reminder body for one key is the same every time WF2 builds it", async () => {
+    const { t, loanId } = await overdueLoan();
+    const first = await listDue(t, "due-body-1", "run-body-1");
+    // Same day, the borrower renames themselves in Clerk.
+    await t.mutation(internal.users.applyClerkEvent, {
+      svixId: "svix_borrower_rename",
+      version: 1_700_000_000_001,
+      type: "user.updated",
+      data: {
+        id: "user_borrower",
+        first_name: "Memo",
+        last_name: "Demir",
+        primary_email_address_id: "em_user_borrower",
+        email_addresses: [{ id: "em_user_borrower", email_address: "borrower@example.test" }],
+      },
+    });
+    const second = await listDue(t, "due-body-2", "run-body-2");
+    const key = `rem:${loanId}:2026-12-06`;
+    expect(first.body.items[0].reminderKey).toBe(key);
+    expect(second.body.items[0].reminderKey).toBe(key);
+    expect(wf2ReminderBody(second.body.items[0])).toBe(wf2ReminderBody(first.body.items[0]));
+  });
 });
+
+// Evaluates WF2's "Send reminder" body expression exactly as stored in the repo,
+// with the due item standing in for $('Claim body').item.json.
+function wf2ReminderBody(item: DueBody["items"][number]): string {
+  const node = wf2.nodes.find((n) => n.name === "Send reminder");
+  const expression = (node?.parameters as { jsonBody?: string } | undefined)?.jsonBody ?? "";
+  const match = /^=\{\{([\s\S]*)\}\}$/.exec(expression);
+  if (!match) throw new Error("Send reminder has no jsonBody expression");
+  const $ = (name: string) => ({
+    item: { json: name === "Set Config" ? { fromAddress: "LendLoop <test@example.test>" } : item },
+  });
+  return new Function("$", `return (${match[1]});`)($) as string;
+}
+
