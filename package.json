@@ -9,7 +9,8 @@
     "lint": "eslint -c eslint.lendloop.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "scan:secrets": "node scripts/scan-secrets.mjs"
+    "scan:secrets": "node scripts/scan-secrets.mjs",
+    "seed:dev": "node scripts/seed-dev.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "7.10.8",
