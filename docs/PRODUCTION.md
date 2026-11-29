@@ -9,6 +9,7 @@ This repository is a neighbourhood-scale demo. The items below are the productio
 - Send mail from a verified domain with SPF and DKIM. Resend's onboarding address can only mail the account owner. Mock mode is the demo default.
 - Decide retention for loans, outbox rows, and n8n error executions. Receipts already expire after 10 minutes, webhook receipts after 7 days, and mock inbox rows after 24 hours.
 - Use separate Convex deployments, Clerk instances, HMAC secrets, and n8n credentials for staging and production.
+- If Convex is unreachable, that day's WF2 run fails and WF0 reports it (the Automation tab also warns after 10:30). The next daily run sends that day's reminders; the key `rem:{loanId}:{day}` keeps a manual re-run from sending twice.
 - WF1 currently answers after the email send. At a larger volume, acknowledge first and add a Convex claim with the same lease and watchdog used for reminders.
 
 A notifier without idempotency keys can double-send on WF1 and must mark WF2 reminders `uncertain`. Resend and the mock inbox both deduplicate. Resend keeps keys for 24 hours, so the admin Retry button asks for confirmation when the event is older than that. WF2 returns at most 100 reminders and sets `hasMore` so a larger day fails in the open.
