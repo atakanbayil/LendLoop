@@ -337,6 +337,12 @@ export function canEditTool(args: {
   return allow;
 }
 
+/** Admin pages and admin-only functions. The server wrappers and the admin page both ask this. */
+export function canAdminister(actor: { role: Actor["role"] }): Verdict {
+  if (actor.role !== "admin") return deny("FORBIDDEN", "This page is for admins only.");
+  return allow;
+}
+
 export function canRemoveTool(args: {
   actor: Actor;
   tool: { active: boolean };

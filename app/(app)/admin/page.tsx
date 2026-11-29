@@ -1,10 +1,12 @@
 "use client";
 
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { isRunMissed } from "@/convex/lib/automation";
+import { canAdminister } from "@/convex/lib/policy";
 import { minutesOfDay } from "@/convex/lib/dates";
 import { ActionButton } from "@/components/ActionButton";
 import { friendlyError } from "@/lib/errors";
@@ -14,6 +16,24 @@ const tabs = ["Loans", "Listings", "Users", "Automation"] as const;
 const statuses = ["requested", "approved", "declined", "cancelled", "expired", "returned"] as const;
 
 export default function AdminPage() {
+  const me = useQuery(api.users.me);
+  if (me === undefined) return <p>Loading…</p>;
+  // Same verdict as the server's admin wrappers. Non-admins never subscribe to admin queries.
+  const verdict = me ? canAdminister(me) : canAdminister({ role: "user" });
+  if (!verdict.ok) {
+    return (
+      <main className="grid gap-3">
+        <h1 className="text-2xl font-semibold">{verdict.reason}</h1>
+        <Link className="inline-flex min-h-11 w-fit items-center rounded border border-stone-300 px-4" href="/">
+          Go to the home page
+        </Link>
+      </main>
+    );
+  }
+  return <AdminConsole />;
+}
+
+function AdminConsole() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Loans");
   const [status, setStatus] = useState<(typeof statuses)[number] | undefined>();
   const [message, setMessage] = useState<string | null>(null);

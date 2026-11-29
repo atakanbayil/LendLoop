@@ -5,6 +5,7 @@ import { useConvexAuth, useQuery } from "convex/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
+import { canAdminister } from "@/convex/lib/policy";
 
 const links = [
   ["/tools", "Tools"],
@@ -32,7 +33,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               {label}
             </Link>
           ))}
-          {me.role === "admin" ? (
+          {canAdminister(me).ok ? (
             <Link className="inline-flex min-h-11 items-center px-2" href="/admin">
               Admin
             </Link>

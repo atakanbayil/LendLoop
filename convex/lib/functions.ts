@@ -6,6 +6,7 @@ import {
 } from "convex-helpers/server/customFunctions";
 import type { Doc } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
+import { canAdminister } from "./policy";
 
 export type ErrorCode =
   | "UNAUTHENTICATED"
@@ -47,7 +48,7 @@ export const adminQuery = customQuery(
   query,
   customCtx(async (ctx) => {
     const user = await requireUser(ctx);
-    if (user.role !== "admin") fail("FORBIDDEN");
+    if (!canAdminister(user).ok) fail("FORBIDDEN");
     return { user };
   }),
 );
@@ -56,7 +57,7 @@ export const adminMutation = customMutation(
   mutation,
   customCtx(async (ctx) => {
     const user = await requireUser(ctx);
-    if (user.role !== "admin") fail("FORBIDDEN");
+    if (!canAdminister(user).ok) fail("FORBIDDEN");
     return { user };
   }),
 );
