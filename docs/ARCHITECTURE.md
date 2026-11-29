@@ -17,7 +17,7 @@ sequenceDiagram
 
 ## WF1, request notifications
 
-A mutation that changes a loan inserts an outbox row and enqueues `sendEvent` in the same transaction. The action signs the raw JSON body with `HMAC_SECRET_OUT` and posts it to the WF1 webhook. n8n checks the signature, sends one email, then answers `200`. A `4xx` becomes a non-retryable failure. A `5xx` is retried four times. The status changes only in `onSendComplete`.
+A mutation that changes a loan inserts an outbox row and enqueues `sendEvent` in the same transaction. The action signs the raw JSON body with `HMAC_SECRET_OUT` and posts it to the WF1 webhook. n8n checks the signature, sends one email, then answers `200`. A `4xx` becomes a non-retryable failure. A `5xx` or network error is tried up to four times by the Convex workpool (1 s, 2 s, 4 s backoff); n8n itself does not retry WF1. The status changes only in `onSendComplete`.
 
 ## WF2, overdue reminders
 
@@ -28,11 +28,11 @@ Every day at 09:00 Europe/Istanbul, WF2 asks Convex for overdue loans, claims ea
 | From | To | Actor |
 | --- | --- | --- |
 | new | requested | Borrower |
-| requested | approved | Owner, if no overlapping approved loan |
-| requested | declined | Owner, or the system when the tool is removed |
+| requested | approved | Owner, if the tool has no other approved, unreturned loan and the dates are still valid |
+| requested | declined | Owner, or the system when the listing is removed |
 | requested | cancelled | Borrower |
-| approved | cancelled | Borrower or owner, only before the start date |
-| requested | expired | Cron, when the start date is in the past |
-| approved | returned | Owner or admin |
+| approved | cancelled | Borrower or owner, only before the start date; the system when an admin removes the listing |
+| requested | expired | Cron at 00:05, when the start date is in the past (guards already treat it as expired from midnight) |
+| approved | returned | Owner, on or after the start date |
 
-Dates are `YYYY-MM-DD` strings. A loan is overdue when it is `approved` and `endDate` is before today in `Europe/Istanbul`.
+Dates are `YYYY-MM-DD` strings. The phases `reserved`, `out`, and `overdue` are not stored: `convex/lib/policy.ts` derives them from an `approved` loan's dates and today in `APP_TIMEZONE`. A loan is overdue when `endDate` is before today. Queries take `today` as an argument; the server accepts it within one day of its own date.

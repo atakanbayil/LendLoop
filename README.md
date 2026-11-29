@@ -28,7 +28,7 @@ Node 22 or newer, Docker, and a browser. Accounts you create yourself: a Clerk d
 
 ## Tests
 
-`npm test` runs the 47 named unit tests with vitest and convex-test. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
+`npm test` runs the unit tests with vitest and convex-test. On a local dev deployment, `npm run seed:dev` creates three Clerk test users (owner, borrower, admin) and registers them in Convex. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
 
 ## Five-minute demo
 
@@ -37,6 +37,15 @@ Open the public page and confirm it shows names and categories only. Sign in as 
 ## Trade-offs
 
 WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 handles 100 reminders per run and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so update `N8N_WEBHOOK_URL` and `N8N_WF1_URL`.
+
+## Security and data minimisation
+
+- Convex and n8n sign every call to each other with HMAC-SHA256 over the raw body, one secret per direction. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response.
+- Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
+- Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces.
+- The public page shows tool names and categories only. Event emails carry the recipient's email and name, the tool name, and the dates. Reminder emails carry no name. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
+
+Details: [Security](docs/SECURITY.md).
 
 ## Docs
 
@@ -102,19 +111,4 @@ Live cases are listed in [scripts/live/README.md](scripts/live/README.md).
    ```
 7. **In the UI**: publish WF0; in WF1 and WF2 Settings choose Error workflow = LendLoop error handler; set the Config node values (Convex site URL, notifier URL `https://<deployment>.convex.site/mock-inbox`); toggle **Available in MCP** on all three; publish WF1 and WF2.
 8. **Rotation**: rerun step 3 for the secret, then step 4 (same IDs overwrite the existing credentials).
-
-  
-Note:  
-Heads up · n8n artık bilgisayarındaki yerel Convex'e bağlanıyor. Bu yüzden akış, yalnızca `npx convex dev` açıkken çalışır.
-
-  Akış yalnızca yerel Convex açıkken çalışır
-
-  - Projen bulutta değil, kendi Mac'inde çalışan yerel bir Convex kullanıyor (adresi 127.0.0.1:3211). README'deki https://<deployment>.[convex.site](http://convex.site) adresi sende yok.
-
-  - Ana ajan bu yüzden n8n'deki adresleri host.docker.internal:3211 olarak ayarladı. Bu adres, Docker'ın içinden senin Mac'ine ulaşmanın yolu.
-
-  - O yerel Convex'i, ana ajan bu oturumda arka planda kendisi başlattı. Oturum ya da terminal kapanınca Convex de durur.
-
-  - O zaman sabah 09:00'daki gecikme hatırlatması (WF2) ve bildirimler bağlantı hatası verir.
-
-  - Test için `npx convex dev`i kendi terminalinde açık tut. Kalıcı kullanım istiyorsan bulutta bir Convex deployment düşünmek gerekir.
+9. **Local Convex**: with a local deployment (`npx convex dev` without a cloud project), n8n in Docker reaches Convex at `http://host.docker.internal:3211`, so use that for `convexSite` and `http://host.docker.internal:3211/mock-inbox` for the notifier URL. The workflows then only work while `npx convex dev` is running.

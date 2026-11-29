@@ -16,7 +16,7 @@ Public Convex functions are built from the wrappers in `convex/lib/functions.ts`
 
 ## Data minimisation
 
-Payloads carry ids, names, tool names, and dates. Admin user lists omit email. Alerts carry execution ids, not user emails. A deleted Clerk user loses the stored email and keeps a tombstone so old loans still resolve.
+Event payloads to WF1 carry the event id, type, tool name, dates, and the recipient's email and name. Reminder payloads carry the email, tool name, and end date, without a name. Admin user lists omit email. Alerts carry execution ids, not user emails. A deleted Clerk user loses the stored email and keeps a tombstone so old loans still resolve.
 
 ## What n8n keeps
 
