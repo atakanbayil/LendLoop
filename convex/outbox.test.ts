@@ -4,6 +4,7 @@ import { api, internal } from "./_generated/api";
 import * as adminModule from "./admin";
 import { addDays, appToday } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
+import wf1 from "../n8n/wf1-request-notify.json";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -172,4 +173,44 @@ describe("outbox", () => {
     // A resend could fall outside Resend's 24 h idempotency window and mail twice.
     expect(Object.keys(adminModule)).not.toContain("retryEvent");
   });
+
+  test("WF1 builds the same email body every time it evaluates one event", async () => {
+    const t = setup();
+    const { event } = await requested(t);
+    const first = await t.query(internal.outbox.loadForSend, { eventId: event.eventId });
+    // Between two workpool attempts, the owner (the recipient) renames themselves.
+    await t.mutation(internal.users.applyClerkEvent, {
+      svixId: "svix_owner_rename",
+      version: 1_700_000_000_001,
+      type: "user.updated",
+      data: {
+        id: "user_owner",
+        first_name: "Ayşe",
+        last_name: "Yilmaz",
+        primary_email_address_id: "em_user_owner",
+        email_addresses: [{ id: "em_user_owner", email_address: "owner@example.test" }],
+      },
+    });
+    const second = await t.query(internal.outbox.loadForSend, { eventId: event.eventId });
+    expect(first.outcome).toBe("send");
+    expect(wf1EmailBody(second)).toBe(wf1EmailBody(first));
+  });
 });
+
+// Evaluates WF1's Set Compose and Send expressions exactly as stored in the repo.
+function wf1EmailBody(event: unknown): string {
+  const node = (name: string) => wf1.nodes.find((n) => n.name === name);
+  const run = (expression: string, json: unknown) => {
+    const match = /^=\{\{([\s\S]*)\}\}$/.exec(expression);
+    if (!match) throw new Error(`not an expression: ${expression}`);
+    const $ = () => ({ item: { json: { fromAddress: "LendLoop <test@example.test>" } } });
+    return new Function("$json", "$", `return (${match[1]});`)(json, $) as string;
+  };
+  const compose = node("Set Compose")?.parameters as { assignments: { assignments: Array<{ name: string; value: string }> } };
+  const field = (name: string) => compose.assignments.assignments.find((a) => a.name === name)?.value ?? "";
+  const subject = run(field("subject"), { event });
+  const text = run(field("text"), { event });
+  const send = node("Send")?.parameters as { jsonBody: string };
+  return run(send.jsonBody, { event, subject, text });
+}
+
