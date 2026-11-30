@@ -116,6 +116,28 @@ describe("lists page through every row", () => {
   });
 });
 
+// ADR-24: the server decides the page size. A client asking for a million
+// rows gets at most one capped page (100), on the public page too.
+describe("the page size is capped on the server", () => {
+  test("public, board, My listings and the admin list return at most 100 rows however many are asked for", async () => {
+    const t = setup();
+    const { owner, borrower, admin, ownerId } = await people(t);
+    await insertTools(t, ownerId, 120);
+    const today = appToday();
+    const huge = { numItems: 1_000_000, cursor: null };
+    const pages = {
+      public: await t.query(api.public.listAvailableTools, { today, paginationOpts: huge }),
+      board: await borrower.query(api.tools.list, { today, paginationOpts: huge }),
+      mine: await owner.query(api.tools.mine, { today, paginationOpts: huge }),
+      adminUsers: await admin.query(api.admin.listUsers, { paginationOpts: huge }),
+    };
+    for (const [name, page] of Object.entries(pages)) {
+      expect({ name, withinCap: page.page.length <= 100 }).toEqual({ name, withinCap: true });
+    }
+    expect({ public: pages.public.page.length, isDone: pages.public.isDone }).toEqual({ public: 100, isDone: false });
+  });
+});
+
 describe("batch jobs drain their whole queue", () => {
   test("admin removal: a removed tool's 101 pending requests can't be approved, and all end declined", async () => {
     const t = setup();
