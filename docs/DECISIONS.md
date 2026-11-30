@@ -101,18 +101,19 @@ Decision: `proxy.ts` exports `clerkMiddleware()` and the standard matcher. Acces
 
 Status: Accepted
 
-Context: The assignment asks for minimal fields to n8n and no owner data on the public page.
-Decision: Webhook and reminder bodies carry only the fields that step uses. The public list returns id, name, category and a photo, never owner, date or loan data. n8n saves no successful execution data and prunes errors after 168 hours.
-Consequences: `domain.test.ts › public and access › T-PUB-1 public list fields` locks the public fields.
+Context: The assignment asks for minimal fields to n8n, and for the public page to be "a read-only list of tools (name and category only)".
+Decision: Webhook and reminder bodies carry only the fields that step uses. The public list returns id, name and category; the id is only the list key. No photo, photo credit, owner, date or loan data. n8n saves no successful execution data and prunes errors after 168 hours.
+Consequences: `domain.test.ts › public and access › T-PUB-1 public list fields` locks the public fields, on a tool that has a photo and a credit.
+Amended on 2026-11-30 (brief check): the first version also returned the tool's photo and its seed credit, and the public page showed them. The brief allows name and category only, so photos now show only after sign-in (the board and My listings).
 
 ## ADR-13 Tool photos live in Convex file storage
 
-Status: Accepted; its upload check is superseded by ADR-23, its cron schedule by ADR-19, and its refusal contract by ADR-20.
+Status: Accepted; its upload check is superseded by ADR-23, its cron schedule by ADR-19, and its refusal contract by ADR-20. Photos are not on the public page (ADR-12, amended 2026-11-30).
 
-Context: Listings need a photo, and visitors' browsers should not load images from third parties.
+Context: Listings need a photo, and users' browsers should not load images from third parties.
 Decision (original text): An owner uploads a photo for their own active listing; the seed uploads Wikimedia Commons photos the same way. Files live in Convex storage, not as links to other sites:
 
-- **Why storage:** the public page and the board load images only from our own deployment, so visitors' browsers make no requests to third parties. Deleting a photo is in our control. The Next server never fetches a remote URL (images are `unoptimized` and load straight from Convex), so there is no server-side request forgery surface.
+- **Why storage:** the board and My listings load images only from our own deployment, so users' browsers make no requests to third parties. (The original text also named the public page, which no longer shows photos: ADR-12.) Deleting a photo is in our control. The Next server never fetches a remote URL (images are `unoptimized` and load straight from Convex), so there is no server-side request forgery surface.
 - **Who:** `generateUploadUrl`, `setToolImage` and `removeToolImage` use `canEditTool`, the same verdict that guards editing: the owner of an active listing. Admins can remove a listing (and with it the photo) but not change its photo.
 - **Formats and size** (superseded by ADR-23): JPEG, PNG and WebP up to 5 MB, checked on the stored file's metadata (`_storage` content type and size). SVG is refused: opened from its storage URL it is a document that can run script. A refused file is deleted and the refusal is returned as a verdict, because a thrown error would roll back the deletion. A file that belongs to another listing can't be attached and is never deleted by someone else's call.
 - **Metadata:** the browser re-encodes the photo through a canvas (longest edge 1600 px, WebP or JPEG), which keeps only pixels and drops EXIF data such as GPS position. This happens on the client because the server can't enforce it without decoding images, and EXIF only ever contains the uploader's own data: the step protects honest users from leaking their location, it is not a security boundary.
