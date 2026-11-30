@@ -42,6 +42,11 @@ async function expectRefused(result: Promise<unknown>) {
   expect(await result).toMatchObject({ ok: false, code: "INVALID_INPUT", reason: expect.any(String) });
 }
 
+/** The owner's "attach this upload" call, as the client makes it. */
+function setPhoto(user: Awaited<ReturnType<typeof seedUser>>, args: { toolId: Id<"tools">; storageId: Id<"_storage"> }) {
+  return user.mutation(api.tools.setToolImage, args);
+}
+
 function toolOf(t: Tester, id: Id<"tools">) {
   return t.run(async (ctx) => ctx.db.get(id));
 }
@@ -107,6 +112,43 @@ describe("tool photos: what the server accepts", () => {
     expect(await fileExists(t, svg)).toBe(false);
     expect(await fileExists(t, theirs)).toBe(true);
     expect((await toolOf(t, otherTool))?.imageId).toBe(theirs);
+  });
+});
+
+// OWASP File Upload Cheat Sheet: the Content-Type a client declares is not
+// evidence. The server reads the file's first bytes before it attaches it.
+describe("tool photos: the bytes decide the type", () => {
+  const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+  function storeBytes(t: Tester, bytes: Uint8Array, type: string) {
+    return t.run(async (ctx) => ctx.storage.store(new Blob([bytes], { type })));
+  }
+
+  async function refusedAsInput(result: Promise<unknown>) {
+    try {
+      const value = await result;
+      expect(value).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+    } catch (error) {
+      expect((error as { data?: { code?: string } }).data?.code).toBe("INVALID_INPUT");
+    }
+  }
+
+  test("an SVG declared as image/png is refused and deleted", async () => {
+    const { t, owner, toolId } = await world();
+    const file = await storeBytes(t, SVG, "image/png");
+    await refusedAsInput(setPhoto(owner, { toolId, storageId: file }));
+    expect(await fileExists(t, file)).toBe(false);
+    expect((await toolOf(t, toolId))?.imageId).toBeUndefined();
+  });
+
+  test("a file another listing holds is never deleted, even when its bytes are not an image", async () => {
+    const { t, owner, other, toolId } = await world();
+    const otherTool = await other.mutation(api.tools.create, { name: "Saw", category: "power_tools", condition: "good", description: "" });
+    const held = await storeBytes(t, SVG, "image/png");
+    await t.run(async (ctx) => ctx.db.patch(otherTool, { imageId: held }));
+    await refusedAsInput(setPhoto(owner, { toolId, storageId: held }));
+    expect(await fileExists(t, held)).toBe(true);
+    expect((await toolOf(t, otherTool))?.imageId).toBe(held);
   });
 });
 
