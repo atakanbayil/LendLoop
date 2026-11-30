@@ -49,7 +49,7 @@ describe("signing", () => {
     expect((await post(t, body, `sha256=${hex.toUpperCase()}`)).status).toBe(200);
   });
 
-  test("T-SIG-5 the same request id returns the stored response", async () => {
+  test("T-SIG-5 a repeated due request id recomputes the same page and writes the run once (claim, ack and finish replay a stored response: replay.test.ts)", async () => {
     const t = setup();
     const { body, signature } = await signedBody({ requestId: "req-replay", runId: "run-replay" });
     const first = await (await post(t, body, signature)).json();
