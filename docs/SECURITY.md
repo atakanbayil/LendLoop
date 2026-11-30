@@ -14,9 +14,13 @@ Secrets live in `.env.local`, the Convex deployment environment, and n8n credent
 
 Public Convex functions are built from the wrappers in `convex/lib/functions.ts`. A missing identity is `UNAUTHENTICATED`. A missing or deleted user row is `NOT_PROVISIONED`. A non-admin on an admin function is `FORBIDDEN`. The UI hides links. It is not the enforcement point.
 
+## File uploads
+
+Tool photos are uploaded to Convex storage only by the listing's owner (`canEditTool`). The server accepts JPEG, PNG and WebP up to 5 MB, checked on the stored file's metadata, and refuses SVG because a stored SVG opened directly can run script. Refused files are deleted. Images load in the browser straight from the Convex deployment; the Next server does not fetch remote images. See DECISIONS D13.
+
 ## Data minimisation
 
-Event payloads to WF1 carry the event id, type, tool name, dates, and the recipient's email, without a name. Reminder payloads carry the email, tool name, and end date, without a name. Admin user lists omit email. Alerts carry execution ids, not user emails. A deleted Clerk user loses the stored email and keeps a tombstone so old loans still resolve.
+The public tool list returns id, name, category and an optional photo (URL, plus a credit for seed photos); no owner, date or loan data. Photos are re-encoded in the browser before upload, which removes EXIF data such as GPS position. A photo's file is deleted when it is replaced or removed, when the tool is deleted or removed by an admin, and unattached uploads are deleted after 24 hours. Event payloads to WF1 carry the event id, type, tool name, dates, and the recipient's email, without a name. Reminder payloads carry the email, tool name, and end date, without a name. Admin user lists omit email. Alerts carry execution ids, not user emails. A deleted Clerk user loses the stored email and keeps a tombstone so old loans still resolve.
 
 ## What n8n keeps
 

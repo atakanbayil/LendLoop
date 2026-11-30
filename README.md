@@ -28,11 +28,11 @@ Node 22 or newer, Docker, and a browser. Accounts you create yourself: a Clerk d
 
 ## Tests
 
-`npm test` runs the unit tests with vitest and convex-test. On a local dev deployment, `npm run seed:dev` creates three Clerk test users (owner, borrower, admin) and registers them in Convex. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
+`npm test` runs the unit tests with vitest and convex-test. On a local dev deployment with `ALLOW_TEST_HELPERS=true`, `npm run seed` (Python 3.9+, standard library only) creates 10 Clerk test users and 22 tools, and uploads a Wikimedia Commons photo for each into Convex storage; sign in as `owner+clerk_test@example.com`, `borrower+…` or `admin+…` with code 424242. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
 
 ## Five-minute demo
 
-Open the public page and confirm it shows names and categories only. Sign in as A and list a drill. Sign in as B in another browser and request it. A sees the request and approves it. Both activity lines show the notification. An admin marks A as a Trusted Lender.
+Open the public page and confirm it shows names, categories and photos only, with no owner details. Sign in as A and list a drill. Sign in as B in another browser and request it. A sees the request and approves it. Both activity lines show the notification. An admin marks A as a Trusted Lender.
 
 ## Trade-offs
 
@@ -43,7 +43,7 @@ WF1 answers after the email is sent, so a Convex action waits a few seconds. A n
 - Convex and n8n sign every call to each other with HMAC-SHA256 over the raw body, one secret per direction. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response.
 - Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
 - Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces.
-- The public page shows tool names and categories only. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
+- The public page shows tool names, categories and photos only, never owners. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG); the browser re-encodes them to strip location data, and files are deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
 
 Details: [Security](docs/SECURITY.md).
 

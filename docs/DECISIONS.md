@@ -54,6 +54,17 @@ Event and reminder statuses show in the admin Automation tab. WF0 is the n8n err
 
 Webhook and reminder bodies carry the fields that step uses. n8n saves no successful execution data and prunes errors after 168 hours.
 
+## D13. Tool photos live in Convex file storage
+
+An owner uploads a photo for their own active listing; the seed uploads Wikimedia Commons photos the same way. Files live in Convex storage, not as links to other sites:
+
+- **Why storage:** the public page and the board load images only from our own deployment, so visitors' browsers make no requests to third parties. Deleting a photo is in our control. The Next server never fetches a remote URL (images are `unoptimized` and load straight from Convex), so there is no server-side request forgery surface.
+- **Who:** `generateUploadUrl`, `setToolImage` and `removeToolImage` use `canEditTool`, the same verdict that guards editing: the owner of an active listing. Admins can remove a listing (and with it the photo) but not change its photo.
+- **Formats and size:** JPEG, PNG and WebP up to 5 MB, checked on the stored file's metadata (`_storage` content type and size). SVG is refused: opened from its storage URL it is a document that can run script. A refused file is deleted and the refusal is returned as a verdict, because a thrown error would roll back the deletion. A file that belongs to another listing can't be attached and is never deleted by someone else's call.
+- **Metadata:** the browser re-encodes the photo through a canvas (longest edge 1600 px, WebP or JPEG), which keeps only pixels and drops EXIF data such as GPS position. This happens on the client because the server can't enforce it without decoding images, and EXIF only ever contains the uploader's own data: the step protects honest users from leaking their location, it is not a security boundary.
+- **Lifecycle:** replacing a photo deletes the old file; removing it, deleting the tool and an admin removal delete the file. A daily cron (00:15 Istanbul) deletes stored files that no tool points at (`tools.byImage`) once they are more than 24 hours old, which covers uploads abandoned between the two upload steps. It scans at most 1000 files per run, oldest first.
+- **Credit:** `imageCredit` (author, license, file page) is written only by the seed; CC BY and CC BY-SA photos need it. A user upload clears it.
+
 ## Deviations logged during execution
 
 - Extra indexes, required because queries must not filter or collect unbounded rows: `users.byEmail`, `loans.byBorrowerStatus`, `loans.byOwnerStatus`, `mockInbox.byAt`.
