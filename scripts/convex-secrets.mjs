@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export const SECRETS = ["HMAC_SECRET_OUT", "HMAC_SECRET_IN", "MOCK_INBOX_TOKEN"];
-export const DEFAULTS = { NOTIFIER_IDEMPOTENT: "true", APP_TIMEZONE: "Europe/Istanbul" };
+export const DEFAULTS = { APP_TIMEZONE: "Europe/Istanbul" };
 
 /** What to set, given the names that already have a value. */
 export function plan(present, rotate, currentIn) {
