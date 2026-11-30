@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { gaveUpLooking, isEmpty, PAGE_SIZE, shouldAutoLoad } from "@/lib/pagedList";
 
 /**
- * usePaginatedQuery plus the list rules in lib/pagedList.ts (ADR-24): a page
- * whose rows a server-side filter removed is followed automatically, up to
- * MAX_AUTO_LOADS pages; `empty` is true only once every page is read with no
- * row; `gaveUp` says the automatic pages found nothing and more remain.
+ * usePaginatedQuery plus the list rules in lib/pagedList.ts (ADR-24): while a
+ * server-side filter leaves fewer than a page of visible rows, the next page is
+ * fetched automatically, up to MAX_AUTO_LOADS pages; `empty` is true only once
+ * every page is read with no row; `gaveUp` says the automatic pages found
+ * nothing and more remain.
  */
 export function usePagedList<Query extends PaginatedQueryReference>(
   query: Query,
@@ -20,7 +21,7 @@ export function usePagedList<Query extends PaginatedQueryReference>(
   // The count restarts whenever the arguments change (a new category, a new day).
   const key = args === "skip" ? "skip" : JSON.stringify(args);
   const [auto, setAuto] = useState({ key, count: 0 });
-  const state = { status: list.status, visible: list.results.length, autoLoads: auto.key === key ? auto.count : 0 };
+  const state = { status: list.status, visible: list.results.length, autoLoads: auto.key === key ? auto.count : 0, pageSize };
   const { loadMore } = list;
   const next = shouldAutoLoad(state);
   useEffect(() => {
