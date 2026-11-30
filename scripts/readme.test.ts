@@ -30,6 +30,16 @@ describe("README", () => {
   });
 });
 
+describe("README environment variables", () => {
+  const section = /^## Environment variables\n([\s\S]*?)(?=^## )/m.exec(readme)?.[1] ?? "";
+  const names = (file: string) =>
+    [...readFileSync(join(root, file), "utf8").matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
+
+  test.each([".env.example", "n8n/.env.example"])("the table names every variable in %s", (file) => {
+    for (const name of names(file)) expect({ name, inTable: section.includes(`\`${name}\``) }).toEqual({ name, inTable: true });
+  });
+});
+
 describe("README setup steps", () => {
   const quick = /^## Quick start\n([\s\S]*?)(?=^## )/m.exec(readme)?.[1] ?? "";
 

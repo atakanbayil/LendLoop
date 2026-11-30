@@ -288,14 +288,12 @@ describe("tool photos: file lifecycle", () => {
 });
 
 describe("tool photos: what pages see", () => {
-  test("the public row has the photo URL and still no owner data", async () => {
+  test("the public row has no photo, even when the tool has one (the brief: name and category only)", async () => {
     const { t, owner, toolId } = await world();
     const file = await store(t, "image/jpeg");
     await owner.action(api.tools.setToolImage, { toolId, storageId: file });
     const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
-    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
-    expect(rows[0].image?.url).toMatch(/^https?:\/\//);
-    expect(rows[0].image?.credit ?? null).toBeNull();
+    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "name"]);
   });
 
   test("the board and My listings return the photo URL; no photo is null", async () => {
@@ -313,7 +311,7 @@ describe("tool photos: what pages see", () => {
     const seeded = await store(t, "image/jpeg");
     const credit = { author: "NIOSH", license: "Public domain", source: "https://commons.wikimedia.org/wiki/File:Drill.jpg" };
     await t.action(internal.tools.setImage, { toolId, storageId: seeded, credit });
-    expect(((await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page)[0].image?.credit).toEqual(credit);
+    expect(((await owner.query(api.tools.list, { today: appToday(), paginationOpts: firstPage })).page)[0].image?.credit).toEqual(credit);
     const mine = await store(t, "image/png");
     await owner.action(api.tools.setToolImage, { toolId, storageId: mine });
     expect((await toolOf(t, toolId))?.imageCredit).toBeUndefined();

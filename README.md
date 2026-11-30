@@ -37,13 +37,30 @@ Each step only asks for values that an earlier step produced.
 8. **Clerk webhook**: in Clerk, add `https://<deployment>.convex.site/clerk-webhook` for `user.created`, `user.updated` and `user.deleted`. Then `npx convex env set CLERK_WEBHOOK_SECRET <its signing secret>`.
 9. **First admin**: `npm run dev`, open http://localhost:3000 and sign up. Then `npx convex run users:setRole '{"email":"<your email>","role":"admin"}'`.
 
+## Environment variables
+
+Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/.env.example). Secrets n8n uses (both HMAC secrets, the mock inbox token, a Resend key) are n8n credentials, created by `scripts/n8n-import.mjs`, not variables.
+
+| Variable | Lives in | Set by |
+|---|---|---|
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | `.env.local` | you, step 2 |
+| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | `npx convex dev`, step 3 |
+| `CLERK_JWT_ISSUER_DOMAIN` | Convex | you, step 3 |
+| `HMAC_SECRET_OUT`, `HMAC_SECRET_IN`, `MOCK_INBOX_TOKEN`, `APP_TIMEZONE` | Convex | `scripts/convex-secrets.mjs`, step 4 |
+| `N8N_WF1_URL` | Convex | you, step 6 |
+| `CLERK_WEBHOOK_SECRET` | Convex | you, step 8 |
+| `HMAC_SECRET_IN_PREVIOUS` | Convex | `convex-secrets.mjs --rotate`, during a rotation only |
+| `ALLOW_TEST_HELPERS` | Convex | you, for seeding a dev deployment only; remove it afterwards |
+| `N8N_HOST`, `N8N_PROTOCOL`, `N8N_WEBHOOK_URL`, `N8N_PROXY_HOPS`, `N8N_ENCRYPTION_KEY` | `n8n/.env` | `scripts/n8n-env.mjs`, step 5 (the key once, never replaced) |
+| `GENERIC_TIMEZONE`, `TZ`, `EXECUTIONS_DATA_SAVE_ON_SUCCESS`, `EXECUTIONS_DATA_SAVE_ON_ERROR`, `EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS`, `EXECUTIONS_DATA_PRUNE`, `EXECUTIONS_DATA_MAX_AGE` | `n8n/.env` | fixed values copied from `n8n/.env.example` |
+
 ## Tests
 
 `npm test` runs the unit tests with vitest and convex-test; `npm run lint` and `npm run typecheck` (app and `convex/`) complete what CI runs on every push (`.github/workflows/ci.yml`, which also builds and scans for secrets). On a local dev deployment with `ALLOW_TEST_HELPERS=true`, `npm run seed` (Python 3.9+, standard library only) creates 10 Clerk test users and 22 tools, and uploads a Wikimedia Commons photo for each into Convex storage; sign in as `owner+clerk_test@example.com`, `borrower+…` or `admin+…` with code 424242. Turn the test helpers off again right after seeding: `npx convex env remove ALLOW_TEST_HELPERS`. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
 
 ## Five-minute demo
 
-Open the public page and confirm it shows names, categories and photos only, with no owner details. Sign in as A and list a drill. Sign in as B in another browser and request it. A sees the request and approves it. Both activity lines show the notification. An admin marks A as a Trusted Lender.
+Open the public page and confirm it shows tool names and categories only: no photos, no owner details. Sign in as A and list a drill. Sign in as B in another browser and request it. A sees the request and approves it. Both activity lines show the notification. An admin marks A as a Trusted Lender.
 
 ## Trade-offs
 
@@ -53,7 +70,7 @@ WF1 answers after the email is sent, so a Convex action waits a few seconds. The
 
 Added although the assignment does not ask for them, each kept small:
 
-- **Tool photos**: a listing without a picture felt unfinished. Owner only, JPEG/PNG/WebP up to 5 MB checked by its bytes and declared type, re-encoded in the browser, deleted when no listing uses it ([ADR-13](docs/DECISIONS.md#adr-13-tool-photos-live-in-convex-file-storage), [ADR-23](docs/DECISIONS.md#adr-23-photo-bytes-are-checked-in-an-action)).
+- **Tool photos**: a listing without a picture felt unfinished. Shown only after sign-in; the public page keeps to name and category, as the brief asks. Owner only, JPEG/PNG/WebP up to 5 MB checked by its bytes and declared type, re-encoded in the browser, deleted when no listing uses it ([ADR-13](docs/DECISIONS.md#adr-13-tool-photos-live-in-convex-file-storage), [ADR-23](docs/DECISIONS.md#adr-23-photo-bytes-are-checked-in-an-action)).
 - **CI**: proves the setup works beyond the author's machine. One workflow, pinned actions, read-only token.
 - **Secret scanning of files and history**: the brief keeps secrets out of code; `npm run scan:secrets` and `scan:secrets:history` check it, in CI too.
 - **Seed script**: a populated app in one command. Dev deployments only, behind `ALLOW_TEST_HELPERS`, which is switched off again right after.
@@ -65,7 +82,7 @@ Added although the assignment does not ask for them, each kept small:
 - Convex and n8n sign every call to each other with HMAC-SHA256 over the raw body, one secret per direction. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response.
 - Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
 - Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces.
-- The public page shows tool names, categories and photos only, never owners. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG); the browser re-encodes them to strip location data, and files are deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
+- The public page shows tool names and categories only, as the brief asks: no photos, no owners. Photos appear only after sign-in. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG); the browser re-encodes them to strip location data, and files are deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
 
 Details: [Security](docs/SECURITY.md).
 

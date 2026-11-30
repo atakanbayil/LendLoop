@@ -10,6 +10,7 @@ import { canAdminister } from "@/convex/lib/policy";
 import { minutesOfDay } from "@/convex/lib/dates";
 import { ShieldAlert } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
+import { ActivityLine } from "@/components/ActivityLine";
 import { LoadMore } from "@/components/LoadMore";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Alert } from "@/components/ui/alert";
@@ -108,12 +109,15 @@ function AdminConsole() {
           {loans.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading loans…</p> : null}
           {loans.empty ? <p className="text-stone-700">No loans match this filter.</p> : null}
           {loans.results.map((loan) => (
-            <div key={loan._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
-              <span className="min-w-0 break-words">
-                <span className="font-medium text-stone-900">{loan.toolName}</span>
-                <span className="text-stone-700"> · {loan.startDate} to {loan.endDate}</span>
-              </span>
-              <StatusBadge status={loan.status} />
+            <div key={loan._id} className="rounded-lg border border-stone-200 bg-white px-3 pt-3 pb-1">
+              <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+                <span className="min-w-0 break-words">
+                  <span className="font-medium text-stone-900">{loan.toolName}</span>
+                  <span className="text-stone-700"> · {loan.startDate} to {loan.endDate}</span>
+                </span>
+                <StatusBadge status={loan.status} />
+              </div>
+              <ActivityLine loanId={loan._id} />
             </div>
           ))}
           <LoadMore status={loans.status} loadMore={loans.loadMore} step={20} />
