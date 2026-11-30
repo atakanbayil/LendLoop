@@ -10,6 +10,7 @@ import { canAdminister } from "@/convex/lib/policy";
 import { minutesOfDay } from "@/convex/lib/dates";
 import { ShieldAlert } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
+import { LoadMore } from "@/components/LoadMore";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -49,9 +50,14 @@ function AdminConsole() {
   const [message, setMessage] = useState<string | null>(null);
   const loans = usePaginatedQuery(api.admin.allLoans, tab === "Loans" ? { status } : "skip", { initialNumItems: 20 });
   const clock = useToday();
-  const listings = useQuery(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip");
+  const listings = usePaginatedQuery(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip", { initialNumItems: 24 });
   const users = usePaginatedQuery(api.admin.listUsers, tab === "Users" ? {} : "skip", { initialNumItems: 20 });
   const health = useQuery(api.admin.automationHealth, tab === "Automation" && clock ? { today: clock.today } : "skip");
+  const failedEvents = usePaginatedQuery(api.admin.failedEvents, tab === "Automation" ? {} : "skip", { initialNumItems: 10 });
+  const failedReminders = usePaginatedQuery(api.admin.problemReminders, tab === "Automation" ? { status: "failed" } : "skip", { initialNumItems: 10 });
+  const uncertainReminders = usePaginatedQuery(api.admin.problemReminders, tab === "Automation" ? { status: "uncertain" } : "skip", { initialNumItems: 10 });
+  const problemsLoaded = [failedEvents, failedReminders, uncertainReminders].every((list) => list.status !== "LoadingFirstPage");
+  const noProblems = problemsLoaded && [failedEvents, failedReminders, uncertainReminders].every((list) => list.results.length === 0);
   // Recomputed on every render; useToday re-renders at least every 30 s.
   const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
   const removeListing = useMutation(api.admin.removeListing);
@@ -117,9 +123,9 @@ function AdminConsole() {
       ) : null}
       {tab === "Listings" ? (
         <section className="grid gap-3">
-          {listings === undefined ? <p className="text-stone-700">Loading listings…</p> : null}
-          {listings?.length === 0 ? <p className="text-stone-700">No active listings.</p> : null}
-          {listings?.map((tool) => (
+          {listings.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading listings…</p> : null}
+          {listings.status === "Exhausted" && listings.results.length === 0 ? <p className="text-stone-700">No active listings.</p> : null}
+          {listings.results.map((tool) => (
             <div key={tool._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words font-medium text-stone-900">{tool.name}</span>
               <ActionButton
@@ -134,6 +140,7 @@ function AdminConsole() {
               />
             </div>
           ))}
+          <LoadMore status={listings.status} loadMore={listings.loadMore} />
         </section>
       ) : null}
       {tab === "Users" ? (
@@ -173,19 +180,31 @@ function AdminConsole() {
               Today&apos;s reminder run has not finished.
             </Alert>
           ) : null}
-          {health && health.failedEvents.length === 0 && health.uncertainReminders.length === 0 ? (
-            <Alert tone="success">No failed events or uncertain reminders.</Alert>
-          ) : null}
-          {health?.failedEvents.map((event) => (
+          {noProblems ? <Alert tone="success">No failed events or reminders that need a look.</Alert> : null}
+          {failedEvents.results.map((event) => (
             <Alert key={event.eventId} tone="error">
               Failed event: {event.type} · {event.lastError}
             </Alert>
           ))}
-          {health?.uncertainReminders.map((reminder) => (
+          <LoadMore status={failedEvents.status} loadMore={failedEvents.loadMore} step={10} />
+          {failedReminders.results.map((reminder) => (
+            <Alert key={reminder.key} tone="error">
+              Failed reminder {reminder.key} {reminder.detail ?? ""}
+            </Alert>
+          ))}
+          <LoadMore status={failedReminders.status} loadMore={failedReminders.loadMore} step={10} />
+          {uncertainReminders.results.map((reminder) => (
             <Alert key={reminder.key}>
               Uncertain reminder {reminder.key} {reminder.detail ?? ""}
             </Alert>
           ))}
+          <LoadMore status={uncertainReminders.status} loadMore={uncertainReminders.loadMore} step={10} />
+          {health && health.skipped.count > 0 ? (
+            <p className="text-sm text-stone-700">
+              Skipped notifications: {health.skipped.count}
+              {health.skipped.more ? "+" : ""}
+            </p>
+          ) : null}
           {health?.lastRun ? (
             <p className="text-sm text-stone-700">
               Last run {health.lastRun.runId} on {health.lastRun.date}

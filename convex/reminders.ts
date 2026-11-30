@@ -1,10 +1,14 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { withReceipt } from "./receipts";
-import { appToday, isBefore } from "./lib/dates";
+import { appToday, isBefore, isISODate, isWithinOneDay } from "./lib/dates";
 
-const LEASE_MS = 15 * 60 * 1000;
+export const LEASE_MS = 15 * 60 * 1000;
+
+/** Overdue loans per `due` page. WF2 follows the cursor until isDone (ADR-21). */
+export const DUE_PAGE_SIZE = 100;
 
 function httpResult(status: number, body: unknown) {
   return { status, body };
@@ -24,10 +28,17 @@ export const due = internalMutation({
     requestId: v.string(),
     runId: v.string(),
     ts: v.number(),
+    /** Continue after the previous page of this run. */
+    cursor: v.optional(v.string()),
+    /** The `today` of the run's first page, so every page reads the same range. */
+    today: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    if (args.today !== undefined && (!isISODate(args.today) || !isWithinOneDay(appToday(), args.today))) {
+      return httpResult(400, { error: "bad_request" });
+    }
     return await withReceipt(ctx, args.requestId, async () => {
-      const today = appToday();
+      const today = args.today ?? appToday();
       const now = Date.now();
       const existingRun = await ctx.db
         .query("automationRuns")
@@ -41,16 +52,18 @@ export const due = internalMutation({
         });
       }
 
-      const candidates = await ctx.db
+      // One page of overdue loans. The old version re-read the same first 100
+      // on every call, so a 101st loan was never reached; the cursor moves on.
+      const page = await ctx.db
         .query("loans")
         .withIndex("byStatusEnd", (q) =>
           // Index bound: ISO days sort as strings (lib/dates.ts), so lt is isBefore.
           q.eq("status", "approved").lt("endDate", today),
         )
-        .take(101);
+        .paginate({ numItems: DUE_PAGE_SIZE, cursor: args.cursor ?? null });
 
       const items = [];
-      for (const loan of candidates.slice(0, 100)) {
+      for (const loan of page.page) {
         const key = `rem:${loan._id}:${today}`;
         const reminder = await ctx.db
           .query("reminders")
@@ -99,7 +112,8 @@ export const due = internalMutation({
       return httpResult(200, {
         today,
         items,
-        hasMore: candidates.length > 100,
+        cursor: page.continueCursor,
+        isDone: page.isDone,
       });
     });
   },
@@ -249,23 +263,27 @@ export const finish = internalMutation({
   },
 });
 
+/** Marks claims whose lease ran out without an ack. Pages and reschedules itself (ADR-21). */
 export const watchdog = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    const stale = await ctx.db
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    const page = await ctx.db
       .query("reminders")
       .withIndex("byStatusLease", (q) =>
         q.eq("status", "claimed").lt("leaseUntil", now),
       )
-      .take(100);
-    for (const row of stale) {
+      .paginate({ numItems: DUE_PAGE_SIZE, cursor: args.cursor ?? null });
+    for (const row of page.page) {
       await ctx.db.patch(row._id, {
         status: "uncertain",
         detail: "lease expired without ack",
         updatedAt: now,
       });
     }
-    return { uncertain: stale.length };
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.reminders.watchdog, { cursor: page.continueCursor, now });
+    }
+    return { uncertain: page.page.length, done: page.isDone };
   },
 });

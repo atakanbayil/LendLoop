@@ -2,8 +2,10 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
+import { openLoanOf, openLoansOf } from "./lib/availability";
 import { appToday, overlaps } from "./lib/dates";
 import { fail, userMutation, userQuery } from "./lib/functions";
 import { requireToday } from "./lib/today";
@@ -54,58 +56,74 @@ async function patchStatus(
   await enqueueEvent(ctx, { type: event, loan: updated, recipientId });
 }
 
+/** Rows one batch job handles per transaction before it schedules the next page (ADR-21). */
+export const JOB_PAGE_SIZE = 100;
+
+/**
+ * INV-06: a removed tool's pending requests are all declined, with a
+ * notification each. The caller has already made the tool inactive in its own
+ * transaction, so none of them can be approved from that moment (canApprove
+ * refuses an inactive tool); this job only works through the queue.
+ */
 export async function declineOpenRequests(
   ctx: MutationCtx,
   toolId: Id<"tools">,
   decidedBy: Id<"users">,
 ) {
-  const open = await ctx.db
-    .query("loans")
-    .withIndex("byToolStatus", (q) =>
-      q.eq("toolId", toolId).eq("status", "requested"),
-    )
-    .take(100);
-  const now = Date.now();
-  for (const loan of open) {
-    await patchStatus(
-      ctx,
-      loan,
-      "declined",
-      { decidedBy, decidedAt: now },
-      "request.declined",
-      loan.borrowerId,
-    );
-  }
+  await ctx.scheduler.runAfter(0, internal.loans.declineRequestsOfRemovedTool, { toolId, decidedBy });
 }
+
+export const declineRequestsOfRemovedTool = internalMutation({
+  args: { toolId: v.id("tools"), decidedBy: v.id("users"), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("loans")
+      .withIndex("byToolStatus", (q) => q.eq("toolId", args.toolId).eq("status", "requested"))
+      .paginate({ numItems: JOB_PAGE_SIZE, cursor: args.cursor ?? null });
+    const now = Date.now();
+    for (const loan of page.page) {
+      await patchStatus(ctx, loan, "declined", { decidedBy: args.decidedBy, decidedAt: now }, "request.declined", loan.borrowerId);
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.loans.declineRequestsOfRemovedTool, { ...args, cursor: page.continueCursor });
+    }
+    return { declined: page.page.length, done: page.isDone };
+  },
+});
 
 /**
  * INV-06: a removed tool keeps no future reservation. Loans that already
  * started stay open, because the tool is physically with the borrower.
+ * A tool has at most one approved loan (INV-01), so this is one row.
  */
 export async function cancelReservations(
   ctx: MutationCtx,
   toolId: Id<"tools">,
   decidedBy: Id<"users">,
 ) {
-  const approved = await ctx.db
+  const open = await openLoanOf(ctx, toolId);
+  if (!open || phaseOf(open, appToday()) !== "reserved") return;
+  await patchStatus(ctx, open, "cancelled", { decidedBy, decidedAt: Date.now() }, "request.cancelled", open.borrowerId);
+}
+
+/**
+ * Whether this borrower already has a pending request on this tool that
+ * overlaps the dates. Their pending requests never overlap each other (this
+ * check keeps it so), so the one starting last on or before `endDate` is the
+ * only candidate: one indexed row, no scan (ADR-21).
+ */
+async function hasOverlappingRequest(
+  ctx: { db: QueryCtx["db"] },
+  args: { toolId: Id<"tools">; borrowerId: Id<"users">; startDate: string; endDate: string },
+) {
+  const latest = await ctx.db
     .query("loans")
-    .withIndex("byToolStatus", (q) =>
-      q.eq("toolId", toolId).eq("status", "approved"),
+    .withIndex("byToolBorrowerStatusStart", (q) =>
+      q.eq("toolId", args.toolId).eq("borrowerId", args.borrowerId).eq("status", "requested").lte("startDate", args.endDate),
     )
-    .take(100);
-  const today = appToday();
-  const now = Date.now();
-  for (const loan of approved) {
-    if (phaseOf(loan, today) !== "reserved") continue;
-    await patchStatus(
-      ctx,
-      loan,
-      "cancelled",
-      { decidedBy, decidedAt: now },
-      "request.cancelled",
-      loan.borrowerId,
-    );
-  }
+    .order("desc")
+    .first();
+  return latest !== null && overlaps(latest, args);
 }
 
 export const request = userMutation({
@@ -118,12 +136,6 @@ export const request = userMutation({
     const tool = await ctx.db.get(args.toolId);
     if (!tool) fail("NOT_FOUND");
     const owner = await ctx.db.get(tool.ownerId);
-    const open = await ctx.db
-      .query("loans")
-      .withIndex("byToolStatus", (q) =>
-        q.eq("toolId", tool._id).eq("status", "requested"),
-      )
-      .take(100);
     // One guard: listing state, deleted owner (R-8), own tool (INV-08), dates
     // (INV-12) and a duplicate overlapping request from the same borrower.
     must(
@@ -137,11 +149,12 @@ export const request = userMutation({
         startDate: args.startDate,
         endDate: args.endDate,
         today: appToday(),
-        duplicateOpenRequest: open.some(
-          (loan) =>
-            loan.borrowerId === ctx.user._id &&
-            overlaps(loan, { startDate: args.startDate, endDate: args.endDate }),
-        ),
+        duplicateOpenRequest: await hasOverlappingRequest(ctx, {
+          toolId: tool._id,
+          borrowerId: ctx.user._id,
+          startDate: args.startDate,
+          endDate: args.endDate,
+        }),
       }),
     );
     const loanId = await ctx.db.insert("loans", {
@@ -171,12 +184,7 @@ export const approve = userMutation({
     const loan = await readLoan(ctx, args.loanId);
     const tool = await ctx.db.get(loan.toolId);
     const borrower = await ctx.db.get(loan.borrowerId);
-    const approved = await ctx.db
-      .query("loans")
-      .withIndex("byToolStatus", (q) =>
-        q.eq("toolId", loan.toolId).eq("status", "approved"),
-      )
-      .take(100);
+    const approved = await openLoansOf(ctx, loan.toolId);
     // One guard for owner, state, date (INV-12, no reliance on the expiry cron)
     // and INV-01 (any approved loan on the tool blocks a new approval).
     must(
@@ -300,13 +308,7 @@ async function decorate<T extends { page: Doc<"loans">[] }>(
   for (const loan of result.page) {
     if (!tools.has(loan.toolId)) {
       tools.set(loan.toolId, await ctx.db.get(loan.toolId));
-      approvedByTool.set(
-        loan.toolId,
-        await ctx.db
-          .query("loans")
-          .withIndex("byToolStatus", (q) => q.eq("toolId", loan.toolId).eq("status", "approved"))
-          .take(100),
-      );
+      approvedByTool.set(loan.toolId, await openLoansOf(ctx, loan.toolId));
     }
     const tool = tools.get(loan.toolId);
     const borrower = await ctx.db.get(loan.borrowerId);
@@ -394,28 +396,30 @@ export const activity = userQuery({
   },
 });
 
+/**
+ * Stores `expired` on requests whose start day has passed. Hourly cron; pages
+ * through the queue and schedules the next page with a cursor and the same
+ * `today`, like the orphan sweep (ADR-21). The phase is derived before this
+ * runs anyway (phaseOf), so the job is bookkeeping and notification only.
+ */
 export const expireRequests = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const today = appToday();
-    const due = await ctx.db
+  args: { cursor: v.optional(v.string()), today: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const today = args.today ?? appToday();
+    const page = await ctx.db
       .query("loans")
       .withIndex("byStatusStart", (q) =>
         // Index bound: ISO days sort as strings (lib/dates.ts), so lt is isBefore.
         q.eq("status", "requested").lt("startDate", today),
       )
-      .take(100);
+      .paginate({ numItems: JOB_PAGE_SIZE, cursor: args.cursor ?? null });
     const now = Date.now();
-    for (const loan of due) {
-      await patchStatus(
-        ctx,
-        loan,
-        "expired",
-        { decidedAt: now },
-        "request.expired",
-        loan.borrowerId,
-      );
+    for (const loan of page.page) {
+      await patchStatus(ctx, loan, "expired", { decidedAt: now }, "request.expired", loan.borrowerId);
     }
-    return { expired: due.length };
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.loans.expireRequests, { cursor: page.continueCursor, today });
+    }
+    return { expired: page.page.length, done: page.isDone };
   },
 });

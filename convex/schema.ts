@@ -59,6 +59,8 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("byToolStatus", ["toolId", "status"])
+    // Existence check for a duplicate request: one borrower, one tool, by start (ADR-21).
+    .index("byToolBorrowerStatusStart", ["toolId", "borrowerId", "status", "startDate"])
     .index("byBorrower", ["borrowerId"])
     .index("byOwner", ["ownerId"])
     .index("byBorrowerStatus", ["borrowerId", "status"])

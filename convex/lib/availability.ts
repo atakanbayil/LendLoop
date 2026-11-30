@@ -12,8 +12,26 @@ export type Availability = {
 };
 
 /**
- * Availability of one tool on `today`, derived from its approved loans.
- * Reads one bounded index range per tool; nothing is stored (D-05).
+ * The tool's approved, unreturned loan, if any. One indexed row: approving is
+ * refused while one exists (INV-01, ADR-14), so a tool never has two. Reading
+ * the index range also makes two concurrent approvals conflict.
+ */
+export async function openLoanOf(ctx: { db: QueryCtx["db"] }, toolId: Id<"tools">) {
+  return await ctx.db
+    .query("loans")
+    .withIndex("byToolStatus", (q) => q.eq("toolId", toolId).eq("status", "approved"))
+    .first();
+}
+
+/** The open loan as the list the policy functions take. */
+export async function openLoansOf(ctx: { db: QueryCtx["db"] }, toolId: Id<"tools">) {
+  const open = await openLoanOf(ctx, toolId);
+  return open ? [open] : [];
+}
+
+/**
+ * Availability of one tool on `today`, derived from its open loan.
+ * Nothing is stored (ADR-16).
  */
 export async function availabilityOf(
   ctx: { db: QueryCtx["db"] },
@@ -23,7 +41,7 @@ export async function availabilityOf(
 ): Promise<Availability> {
   const ownerRow = owner === undefined ? await ctx.db.get(tool.ownerId) : owner;
   const ownerDeleted = !ownerRow || ownerRow.deletedAt !== undefined;
-  const approved = await approvedLoans(ctx, tool._id);
+  const approved = await openLoansOf(ctx, tool._id);
   const phase = toolPhaseOf({ active: tool.active, ownerDeleted }, approved, today);
   if (phase === "available" || phase === "removed") {
     return { phase, available: phase === "available" };
@@ -35,11 +53,4 @@ export async function availabilityOf(
     from: phase === "reserved" ? blocking?.startDate : undefined,
     until: blocking?.endDate,
   };
-}
-
-async function approvedLoans(ctx: { db: QueryCtx["db"] }, toolId: Id<"tools">) {
-  return await ctx.db
-    .query("loans")
-    .withIndex("byToolStatus", (q) => q.eq("toolId", toolId).eq("status", "approved"))
-    .take(10);
 }

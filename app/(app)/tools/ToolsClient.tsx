@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Wrench } from "lucide-react";
@@ -8,6 +8,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { CategoryFilter, type Category } from "@/components/CategoryFilter";
 import { DateRangeForm } from "@/components/DateRangeForm";
 import { EmptyState } from "@/components/EmptyState";
+import { LoadMore } from "@/components/LoadMore";
 import { ToolCard } from "@/components/ToolCard";
 import { Alert } from "@/components/ui/alert";
 import { friendlyError } from "@/lib/errors";
@@ -18,7 +19,7 @@ export function ToolsClient() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const clock = useToday();
-  const tools = useQuery(api.tools.list, clock ? { category, today: clock.today } : "skip");
+  const tools = usePaginatedQuery(api.tools.list, clock ? { category, today: clock.today } : "skip", { initialNumItems: 24 });
   const request = useMutation(api.loans.request);
 
   return (
@@ -30,10 +31,10 @@ export function ToolsClient() {
           {message.text}
         </Alert>
       ) : null}
-      {tools === undefined ? <p className="text-stone-700">Loading tools…</p> : null}
-      {tools?.length === 0 ? <EmptyState icon={Wrench} title="No tools in this category." /> : null}
+      {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading tools…</p> : null}
+      {tools.status === "Exhausted" && tools.results.length === 0 ? <EmptyState icon={Wrench} title="No tools in this category." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tools?.map((tool) => (
+        {tools.results.map((tool) => (
           <ToolCard key={tool._id} {...tool}>
             <div className="mt-auto">
               <ActionButton primary label="Request" verdict={tool.actions.request} onClick={() => setOpenId(tool._id)} />
@@ -56,6 +57,7 @@ export function ToolsClient() {
           </ToolCard>
         ))}
       </div>
+      <LoadMore status={tools.status} loadMore={tools.loadMore} />
     </main>
   );
 }

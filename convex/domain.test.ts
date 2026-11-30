@@ -1,7 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 import { api, internal } from "./_generated/api";
 import { addDays, appToday } from "./lib/dates";
-import { expectCode, seedUser, setup } from "./test.helpers";
+import { expectCode, firstPage, scheduledJobs, seedUser, setup } from "./test.helpers";
 
 const drill = {
   name: "Bosch drill",
@@ -21,7 +26,7 @@ describe("public and access", () => {
       svixId: "svix_owner",
     });
     await owner.mutation(api.tools.create, drill);
-    const rows = await t.query(api.public.listAvailableTools, { today: appToday() });
+    const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
     expect(rows).toHaveLength(1);
     // The photo is the only addition; it carries no owner data.
     expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
@@ -62,7 +67,7 @@ describe("public and access", () => {
     });
     await owner.mutation(api.loans.approve, { loanId });
     await owner.mutation(api.tools.remove, { toolId: removed });
-    const rows = await t.query(api.public.listAvailableTools, { today: appToday() });
+    const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
     expect(rows.map((row) => row._id)).toEqual([visible]);
   });
 
@@ -214,7 +219,7 @@ describe("loan rules", () => {
       endDate: addDays(today, -1),
     });
     const result = await t.mutation(internal.loans.expireRequests, {});
-    expect(result).toEqual({ expired: 1 });
+    expect(result).toEqual({ expired: 1, done: true });
     const events = await t.run(async (ctx) =>
       ctx.db.query("outbox").withIndex("byLoan", (q) => q.eq("loanId", loanId)).take(10),
     );
@@ -285,7 +290,9 @@ describe("loan rules", () => {
       email: "admin@example.test",
       role: "admin",
     });
+    const jobs = scheduledJobs(t);
     await admin.mutation(api.admin.removeListing, { toolId, reason: "spam" });
+    await jobs.drain();
     const loan = await t.run(async (ctx) => ctx.db.get(loanId));
     expect(loan?.status).toBe("declined");
     const events = await t.run(async (ctx) =>

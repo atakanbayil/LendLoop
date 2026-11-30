@@ -56,7 +56,8 @@ type DueBody = {
     toolName: string;
     endDate: string;
   }>;
-  hasMore: boolean;
+  cursor: string;
+  isDone: boolean;
 };
 
 function listDue(t: ReturnType<typeof setup>, requestId: string, runId: string) {
@@ -407,9 +408,8 @@ function wf2ReminderBody(item: DueBody["items"][number]): string {
   const expression = (node?.parameters as { jsonBody?: string } | undefined)?.jsonBody ?? "";
   const match = /^=\{\{([\s\S]*)\}\}$/.exec(expression);
   if (!match) throw new Error("Send reminder has no jsonBody expression");
-  const $ = (name: string) => ({
-    item: { json: name === "Set Config" ? { fromAddress: "LendLoop <test@example.test>" } : item },
-  });
+  const json = (name: string) => (name === "Set Config" ? { fromAddress: "LendLoop <test@example.test>" } : item);
+  const $ = (name: string) => ({ item: { json: json(name) }, first: () => ({ json: json(name) }) });
   return new Function("$", `return (${match[1]});`)($) as string;
 }
 

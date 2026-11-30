@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { addDays, appToday } from "./lib/dates";
-import { seedUser, setup } from "./test.helpers";
+import { firstPage, seedUser, setup } from "./test.helpers";
 
 type Status = "requested" | "approved" | "declined" | "cancelled" | "expired" | "returned";
 type Verdict = { ok: true } | { ok: false; code: string; reason: string; nextStep?: string };
@@ -122,7 +122,7 @@ describe("INV-07 can_matches_mutation_outcome: tools", () => {
       test(`request · ${scenario.name} · ${viewer}`, async () => {
         const w = await world(scenario.loans);
         const user = viewer === "owner" ? w.owner : w.borrower;
-        const [row] = await user.query(api.tools.list, { today: w.today });
+        const [row] = (await user.query(api.tools.list, { today: w.today, paginationOpts: firstPage })).page;
         const verdict = (row as unknown as { actions: { request: Verdict } }).actions.request;
         expect(verdict).toBeDefined();
         const result = await outcome(() =>
@@ -138,7 +138,7 @@ describe("INV-07 can_matches_mutation_outcome: tools", () => {
 
     test(`owner delete · ${scenario.name}`, async () => {
       const w = await world(scenario.loans);
-      const [row] = await w.owner.query(api.tools.mine, { today: w.today });
+      const [row] = (await w.owner.query(api.tools.mine, { today: w.today, paginationOpts: firstPage })).page;
       const verdict = (row as unknown as { actions: { remove: Verdict } }).actions.remove;
       expect(verdict).toBeDefined();
       const result = await outcome(() => w.owner.mutation(api.tools.remove, { toolId: w.toolId }));
@@ -147,7 +147,7 @@ describe("INV-07 can_matches_mutation_outcome: tools", () => {
 
     test(`admin remove · ${scenario.name}`, async () => {
       const w = await world(scenario.loans, { admin: true });
-      const [row] = await w.admin!.query(api.tools.list, { today: w.today });
+      const [row] = (await w.admin!.query(api.tools.list, { today: w.today, paginationOpts: firstPage })).page;
       const verdict = (row as unknown as { actions: { adminRemove: Verdict } }).actions.adminRemove;
       expect(verdict).toBeDefined();
       const result = await outcome(() =>

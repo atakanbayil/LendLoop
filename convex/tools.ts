@@ -1,9 +1,10 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { declineOpenRequests } from "./loans";
-import { availabilityOf } from "./lib/availability";
+import { availabilityOf, openLoansOf } from "./lib/availability";
 import { attachPhoto, dropPhoto, ORPHAN_AGE_MS, photoOf, purgeOrphanPage } from "./lib/photos";
 import { appToday } from "./lib/dates";
 import { canDeleteTool, canEditTool, canRemoveTool, canRequestTool, type Actor } from "./lib/policy";
@@ -31,13 +32,6 @@ function actorOf(user: Doc<"users">): Actor {
   return { id: user._id, role: user.role };
 }
 
-async function approvedLoansOf(ctx: { db: QueryCtx["db"] }, toolId: Id<"tools">) {
-  return await ctx.db
-    .query("loans")
-    .withIndex("byToolStatus", (q) => q.eq("toolId", toolId).eq("status", "approved"))
-    .take(50);
-}
-
 async function ownedTool(ctx: MutationCtx & { user: Doc<"users"> }, toolId: Id<"tools">) {
   const tool = await ctx.db.get(toolId);
   if (!tool) fail("NOT_FOUND");
@@ -45,24 +39,25 @@ async function ownedTool(ctx: MutationCtx & { user: Doc<"users"> }, toolId: Id<"
   return tool;
 }
 
+/**
+ * Active tools, one page at a time (ADR-21). The index selects active tools and
+ * the category; a deleted owner's tool is dropped inside the page, so a page can
+ * hold fewer rows than asked for. The client keeps loading until isDone.
+ */
+export function activeTools(ctx: { db: QueryCtx["db"] }, toolCategory: Doc<"tools">["category"] | undefined) {
+  return toolCategory
+    ? ctx.db.query("tools").withIndex("byActiveCategory", (q) => q.eq("active", true).eq("category", toolCategory))
+    : ctx.db.query("tools").withIndex("byActiveCategory", (q) => q.eq("active", true));
+}
+
 export const list = userQuery({
-  args: { category: v.optional(category), today: v.string() },
+  args: { category: v.optional(category), today: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const today = requireToday(args.today);
-    const tools = args.category
-      ? await ctx.db
-          .query("tools")
-          .withIndex("byActiveCategory", (q) =>
-            q.eq("active", true).eq("category", args.category!),
-          )
-          .take(200)
-      : await ctx.db
-          .query("tools")
-          .withIndex("byActiveCategory", (q) => q.eq("active", true))
-          .take(200);
+    const result = await activeTools(ctx, args.category).paginate(args.paginationOpts);
     const owners = new Map<string, Doc<"users"> | null>();
     const rows = [];
-    for (const tool of tools) {
+    for (const tool of result.page) {
       if (!owners.has(tool.ownerId)) {
         owners.set(tool.ownerId, await ctx.db.get(tool.ownerId));
       }
@@ -89,21 +84,21 @@ export const list = userQuery({
         },
       });
     }
-    return rows;
+    return { ...result, page: rows };
   },
 });
 
 export const mine = userQuery({
-  args: { today: v.string() },
+  args: { today: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const today = requireToday(args.today);
-    const tools = await ctx.db
+    const result = await ctx.db
       .query("tools")
       .withIndex("byOwner", (q) => q.eq("ownerId", ctx.user._id))
-      .take(200);
+      .paginate(args.paginationOpts);
     const rows = [];
-    for (const tool of tools) {
-      const approved = tool.active ? await approvedLoansOf(ctx, tool._id) : [];
+    for (const tool of result.page) {
+      const approved = tool.active ? await openLoansOf(ctx, tool._id) : [];
       rows.push({
         ...tool,
         image: await photoOf(ctx, tool),
@@ -113,7 +108,7 @@ export const mine = userQuery({
         },
       });
     }
-    return rows;
+    return { ...result, page: rows };
   },
 });
 
@@ -162,7 +157,7 @@ export const remove = userMutation({
   args: { toolId: v.id("tools") },
   handler: async (ctx, args) => {
     const tool = await ownedTool(ctx, args.toolId);
-    const approved = await approvedLoansOf(ctx, tool._id);
+    const approved = await openLoansOf(ctx, tool._id);
     // D-08: any approved, unreturned loan (reserved, out or overdue) blocks deletion.
     // A second delete of a removed listing is refused, matching the verdict tools.mine shows.
     const verdict = canDeleteTool({

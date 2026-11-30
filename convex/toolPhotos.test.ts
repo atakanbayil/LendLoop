@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { appToday } from "./lib/dates";
-import { expectCode, seedUser, setup } from "./test.helpers";
+import { expectCode, firstPage, seedUser, setup } from "./test.helpers";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -196,7 +196,7 @@ describe("tool photos: what pages see", () => {
     const { t, owner, toolId } = await world();
     const file = await store(t, "image/jpeg");
     await owner.mutation(api.tools.setToolImage, { toolId, storageId: file });
-    const rows = await t.query(api.public.listAvailableTools, { today: appToday() });
+    const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
     expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
     expect(rows[0].image?.url).toMatch(/^https?:\/\//);
     expect(rows[0].image?.credit ?? null).toBeNull();
@@ -205,11 +205,11 @@ describe("tool photos: what pages see", () => {
   test("the board and My listings return the photo URL; no photo is null", async () => {
     const { t, owner, toolId } = await world();
     const today = appToday();
-    expect((await owner.query(api.tools.list, { today }))[0].image).toBeNull();
+    expect(((await owner.query(api.tools.list, { today, paginationOpts: firstPage })).page)[0].image).toBeNull();
     const file = await store(t, "image/jpeg");
     await owner.mutation(api.tools.setToolImage, { toolId, storageId: file });
-    expect((await owner.query(api.tools.list, { today }))[0].image?.url).toMatch(/^https?:\/\//);
-    expect((await owner.query(api.tools.mine, { today }))[0].image?.url).toMatch(/^https?:\/\//);
+    expect(((await owner.query(api.tools.list, { today, paginationOpts: firstPage })).page)[0].image?.url).toMatch(/^https?:\/\//);
+    expect(((await owner.query(api.tools.mine, { today, paginationOpts: firstPage })).page)[0].image?.url).toMatch(/^https?:\/\//);
   });
 
   test("seed photos carry a credit; a user upload clears it", async () => {
@@ -217,7 +217,7 @@ describe("tool photos: what pages see", () => {
     const seeded = await store(t, "image/jpeg");
     const credit = { author: "NIOSH", license: "Public domain", source: "https://commons.wikimedia.org/wiki/File:Drill.jpg" };
     await t.mutation(internal.tools.setImage, { toolId, storageId: seeded, credit });
-    expect((await t.query(api.public.listAvailableTools, { today: appToday() }))[0].image?.credit).toEqual(credit);
+    expect(((await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page)[0].image?.credit).toEqual(credit);
     const mine = await store(t, "image/png");
     await owner.mutation(api.tools.setToolImage, { toolId, storageId: mine });
     expect((await toolOf(t, toolId))?.imageCredit).toBeUndefined();

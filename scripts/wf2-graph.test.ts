@@ -50,7 +50,16 @@ describe("n8n graphs", () => {
     );
     expect(targets(workflow, "Ack")).toContain("Set Result");
     expect(targets(workflow, "Set Result")).toContain("Loop Over Items");
-    expect(targets(workflow, "IF empty", 0)).toEqual(["Summarize"]);
+    // ADR-21: a run pages through `due` until it is done, then finishes once.
+    expect(targets(workflow, "IF empty", 0)).toEqual(["Page done"]);
+    expect(targets(workflow, "Loop Over Items", 0)).toEqual(["Page done"]);
+    expect(targets(workflow, "Page done")).toEqual(["Next page?"]);
+    expect(targets(workflow, "Next page?", 0)).toEqual(["Due body"]);
+    expect(targets(workflow, "Next page?", 1)).toEqual(["Finish body"]);
+    const node = (name: string) => workflow.nodes.find((n) => n.name === name);
+    expect(node("Due body")?.parameters?.jsCode).toMatch(/body\.cursor = next\.cursor/);
+    expect(node("Page done")?.parameters?.jsCode).toMatch(/const MAX_ROUNDS = \d+;/);
+    expect(JSON.stringify(node("Loop Over Items")?.parameters)).toContain("reset");
     expect(targets(workflow, "Finish")).toContain("IF problems");
     expect(targets(workflow, "IF problems")).toContain("Stop And Error");
     const finish = workflow.nodes.find((node) => node.name === "Finish body");

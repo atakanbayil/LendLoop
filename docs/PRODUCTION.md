@@ -2,7 +2,7 @@
 
 This repository is a neighbourhood-scale demo. The items below are the production gap.
 
-- Put rate limits on `public.listAvailableTools` and on the HTTP routes. The public list already stops at 200 tools.
+- Put rate limits on `public.listAvailableTools` and on the HTTP routes. Every list is paginated, so one call reads one page.
 - Send Convex function errors and n8n WF0 alerts to Sentry or Datadog. The app already shows failed events and uncertain reminders.
 - Rotate `HMAC_SECRET_IN` by setting the old value as `HMAC_SECRET_IN_PREVIOUS`, deploying the new secret to n8n, then removing the previous secret after the 300 second window.
 - Run n8n in queue mode with Postgres, and back that database up. The demo uses the default sqlite volume.
@@ -12,4 +12,4 @@ This repository is a neighbourhood-scale demo. The items below are the productio
 - If Convex is unreachable, that day's WF2 run fails and WF0 reports it (the Automation tab also warns after 10:30). The next daily run sends that day's reminders; the key `rem:{loanId}:{day}` keeps a manual re-run from sending twice.
 - WF1 currently answers after the email send. At a larger volume, acknowledge first and add a Convex claim with the same lease and watchdog used for reminders.
 
-A notifier without idempotency keys can double-send on WF1 and must mark WF2 reminders `uncertain`. Resend and the mock inbox both deduplicate. Resend keeps keys for 24 hours, so the app has no resend button: a failed event stays failed and visible in the Automation tab. WF2 returns at most 100 reminders and sets `hasMore` so a larger day fails in the open.
+A notifier without idempotency keys can double-send on WF1 and must mark WF2 reminders `uncertain`. Resend and the mock inbox both deduplicate. Resend keeps keys for 24 hours, so the app has no resend button: a failed event stays failed and visible in the Automation tab. WF2 follows the `due` cursor 100 loans at a time, up to 30 pages per run, and fails in the open with `hasMore` past that.

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { register } from "@convex-dev/workpool/test";
 import { convexTest, type TestConvex } from "convex-test";
+import { vi } from "vitest";
 import { ConvexError } from "convex/values";
 import schema from "./schema";
 
@@ -67,4 +68,19 @@ export async function expectCode(promise: Promise<unknown>, code: string) {
     throw error;
   }
   throw new Error(`expected ${code}`);
+}
+
+/** One page large enough for every fixture outside scale.test.ts. */
+export const firstPage = { numItems: 100, cursor: null };
+
+/**
+ * For tests whose mutation hands work to a scheduled job (ADR-21): call before
+ * the mutation, then `await drain()` to run every scheduled function to the end.
+ * WF1 calls the jobs enqueue are answered without the network. Pair with
+ * `vi.useRealTimers()` and `vi.unstubAllGlobals()` in afterEach.
+ */
+export function scheduledJobs(t: Tester) {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ sent: true }), { status: 200 }));
+  return { drain: () => t.finishAllScheduledFunctions(vi.runAllTimers, 5000) };
 }

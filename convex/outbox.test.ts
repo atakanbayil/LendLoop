@@ -176,8 +176,8 @@ describe("outbox", () => {
     const row = await t.run(async (ctx) => ctx.db.get(event._id));
     expect(row?.status).toBe("failed");
     await t.mutation(internal.users.setRole, { email: "owner@example.test", role: "admin" });
-    const health = await owner.query(api.admin.automationHealth, { today: appToday() });
-    expect(health.failedEvents.map((failed) => failed.eventId)).toContain(event.eventId);
+    const failed = await owner.query(api.admin.failedEvents, { paginationOpts: { numItems: 20, cursor: null } });
+    expect(failed.page.map((row) => row.eventId)).toContain(event.eventId);
     // A resend could fall outside Resend's 24 h idempotency window and mail twice.
     expect(Object.keys(adminModule)).not.toContain("retryEvent");
   });

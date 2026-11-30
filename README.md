@@ -38,7 +38,7 @@ Open the public page and confirm it shows names, categories and photos only, wit
 
 ## Trade-offs
 
-WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 handles 100 reminders per run and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so rerun Quick start steps 5 and 6.
+WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 pages through the overdue loans 100 at a time, up to 30 pages (3,000 reminders) in one run, and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so rerun Quick start steps 5 and 6.
 
 ## Security and data minimisation
 

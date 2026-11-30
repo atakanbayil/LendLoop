@@ -3,7 +3,7 @@
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import { addDays, appToday } from "./lib/dates";
-import { expectCode, seedUser, setup } from "./test.helpers";
+import { expectCode, firstPage, seedUser, setup } from "./test.helpers";
 
 async function world() {
   const t = setup();
@@ -29,8 +29,8 @@ describe("D-13 today is a query argument", () => {
   test("an invalid or far-off today is INVALID_INPUT on every time-dependent query", async () => {
     const w = await world();
     for (const today of ["not-a-date", "2026-02-30", addDays(w.today, 2), addDays(w.today, -2)]) {
-      await expectCode(w.t.query(api.public.listAvailableTools, { today }), "INVALID_INPUT");
-      await expectCode(w.borrower.query(api.tools.list, { today }), "INVALID_INPUT");
+      await expectCode(w.t.query(api.public.listAvailableTools, { today, paginationOpts: firstPage }), "INVALID_INPUT");
+      await expectCode(w.borrower.query(api.tools.list, { today, paginationOpts: firstPage }), "INVALID_INPUT");
       await expectCode(w.borrower.query(api.loans.mine, { paginationOpts: page, today }), "INVALID_INPUT");
       await expectCode(w.owner.query(api.loans.incoming, { paginationOpts: page, today }), "INVALID_INPUT");
     }
@@ -39,15 +39,15 @@ describe("D-13 today is a query argument", () => {
   test("one day either side is accepted", async () => {
     const w = await world();
     for (const today of [addDays(w.today, -1), w.today, addDays(w.today, 1)]) {
-      await w.borrower.query(api.tools.list, { today });
+      await w.borrower.query(api.tools.list, { today, paginationOpts: firstPage });
     }
   });
 
   test("same data, different today: the derived phase follows the argument", async () => {
     const w = await world();
     const tomorrow = addDays(w.today, 1);
-    const [toolToday] = await w.borrower.query(api.tools.list, { today: w.today });
-    const [toolTomorrow] = await w.borrower.query(api.tools.list, { today: tomorrow });
+    const [toolToday] = (await w.borrower.query(api.tools.list, { today: w.today, paginationOpts: firstPage })).page;
+    const [toolTomorrow] = (await w.borrower.query(api.tools.list, { today: tomorrow, paginationOpts: firstPage })).page;
     expect(toolToday.phase).toBe("out");
     expect(toolTomorrow.phase).toBe("overdue");
     const incomingToday = await w.owner.query(api.loans.incoming, { paginationOpts: page, today: w.today });

@@ -1,10 +1,15 @@
 // Acceptance tests for the state invariants (analysis doc, R-1…R-8).
 // Each describe block was written red against the old code, then fixed.
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { addDays, appToday } from "./lib/dates";
-import { expectCode, seedUser, setup } from "./test.helpers";
+import { expectCode, firstPage, scheduledJobs, seedUser, setup } from "./test.helpers";
 
 const drill = {
   name: "Bosch drill",
@@ -147,8 +152,8 @@ describe("R-1 one open loan per tool (INV-01, INV-03)", () => {
 
 describe("R-2 availability is derived from the open loan (INV-07, D-05)", () => {
   async function shown(w: Awaited<ReturnType<typeof world>>) {
-    const publicRows = await w.t.query(api.public.listAvailableTools, { today: appToday() });
-    const rows = await w.borrower.query(api.tools.list, { today: appToday() });
+    const publicRows = (await w.t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
+    const rows = (await w.borrower.query(api.tools.list, { today: appToday(), paginationOpts: firstPage })).page;
     return { onPublic: publicRows.length, row: rows[0] };
   }
 
@@ -205,11 +210,14 @@ describe("R-3 an owner can't delete a tool that is still out (INV-06, D-08)", ()
     await expectCode(w.other.mutation(api.tools.remove, { toolId: w.toolId }), "FORBIDDEN");
   });
 
-  test("after the return, deletion works and declines pending requests", async () => {
+  test("after the return, deletion works; pending requests can't be approved and end declined", async () => {
     const w = await world();
+    const jobs = scheduledJobs(w.t);
     await w.insertLoan({ borrower: "user_other", status: "returned", start: -10, end: -5 });
     const pending = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 2, end: 3 });
     await w.owner.mutation(api.tools.remove, { toolId: w.toolId });
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId: pending }), "INVALID_STATE");
+    await jobs.drain();
     expect(await w.status(pending)).toBe("declined");
   });
 });
@@ -228,15 +236,30 @@ describe("R-4 admin removal leaves no pending request or future reservation (INV
     return admin;
   }
 
-  test("pending is declined, a reservation is cancelled, a loan that is out stays open", async () => {
+  // A tool has at most one approved loan (INV-01), so "reserved" and "out" are
+  // two separate situations, never one fixture.
+  test("pending requests can't be approved at once and end declined; a reservation is cancelled", async () => {
     const w = await world();
     const admin = await asAdmin(w);
-    const out = await w.insertLoan({ borrower: "user_other", status: "approved", start: -1, end: 1 });
+    const jobs = scheduledJobs(w.t);
     const reserved = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 5, end: 6 });
-    const pending = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: 8, end: 9 });
+    const pending = await w.insertLoan({ borrower: "user_other", status: "requested", start: 8, end: 9 });
     await admin.mutation(api.admin.removeListing, { toolId: w.toolId, reason: "Unsafe" });
-    expect(await w.status(pending)).toBe("declined");
+    // Synchronous: the tool is inactive and the reservation cancelled in the same transaction.
     expect(await w.status(reserved)).toBe("cancelled");
+    await expectCode(w.owner.mutation(api.loans.approve, { loanId: pending }), "INVALID_STATE");
+    // Eventually: the scheduled job declines every pending request.
+    await jobs.drain();
+    expect(await w.status(pending)).toBe("declined");
+  });
+
+  test("a loan that is out stays open", async () => {
+    const w = await world();
+    const admin = await asAdmin(w);
+    const jobs = scheduledJobs(w.t);
+    const out = await w.insertLoan({ borrower: "user_other", status: "approved", start: -1, end: 1 });
+    await admin.mutation(api.admin.removeListing, { toolId: w.toolId, reason: "Unsafe" });
+    await jobs.drain();
     expect(await w.status(out)).toBe("approved");
   });
 
@@ -341,8 +364,8 @@ describe("R-8 a deleted account can't be lent to or borrowed from (derived, no w
   test("a deleted owner's tool is not listed or requestable", async () => {
     const w = await world();
     await deleteAccount(w, "user_owner");
-    expect(await w.t.query(api.public.listAvailableTools, { today: appToday() })).toHaveLength(0);
-    expect(await w.borrower.query(api.tools.list, { today: appToday() })).toHaveLength(0);
+    expect((await w.t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page).toHaveLength(0);
+    expect((await w.borrower.query(api.tools.list, { today: appToday(), paginationOpts: firstPage })).page).toHaveLength(0);
     await expectCode(
       w.borrower.mutation(api.loans.request, {
         toolId: w.toolId,

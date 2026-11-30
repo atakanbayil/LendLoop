@@ -1,12 +1,13 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { PackageOpen } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
 import { EmptyState } from "@/components/EmptyState";
+import { LoadMore } from "@/components/LoadMore";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { ToolCard, categoryLabel } from "@/components/ToolCard";
 import { Alert } from "@/components/ui/alert";
@@ -22,7 +23,7 @@ const conditions = ["new", "good", "fair", "worn"] as const;
 
 export function ListingsClient() {
   const clock = useToday();
-  const tools = useQuery(api.tools.mine, clock ? { today: clock.today } : "skip");
+  const tools = usePaginatedQuery(api.tools.mine, clock ? { today: clock.today } : "skip", { initialNumItems: 24 });
   const create = useMutation(api.tools.create);
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
@@ -39,7 +40,7 @@ export function ListingsClient() {
   const [condition, setCondition] = useState<(typeof conditions)[number]>("good");
   const [description, setDescription] = useState("");
 
-  const currentPhotoUrl = (editing && tools?.find((tool) => tool._id === editing)?.image?.url) || null;
+  const currentPhotoUrl = (editing && tools.results.find((tool) => tool._id === editing)?.image?.url) || null;
 
   function resetForm() {
     setEditing(null);
@@ -133,10 +134,10 @@ export function ListingsClient() {
           </form>
         </CardContent>
       </Card>
-      {tools === undefined ? <p className="text-stone-700">Loading your listings…</p> : null}
-      {tools?.length === 0 ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
+      {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading your listings…</p> : null}
+      {tools.status === "Exhausted" && tools.results.length === 0 ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tools?.map((tool) => (
+        {tools.results.map((tool) => (
           <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition} image={tool.image} status={tool.active ? "active" : "removed"}>
             <div className="mt-auto flex flex-wrap items-start gap-3">
               <ActionButton
@@ -170,6 +171,7 @@ export function ListingsClient() {
           </ToolCard>
         ))}
       </div>
+      <LoadMore status={tools.status} loadMore={tools.loadMore} />
     </main>
   );
 }
