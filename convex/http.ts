@@ -130,6 +130,7 @@ http.route({
     } catch {
       return json(400, { error: "bad_request" });
     }
+    // Delivery time; applyClerkEvent prefers the user's own updated_at (ADR-03).
     const version = Number(svixTimestamp) * 1000;
     if (!svixId || !Number.isFinite(version)) {
       return json(400, { error: "bad_request" });

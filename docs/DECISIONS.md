@@ -24,6 +24,7 @@ Status: Accepted
 
 Context: Clerk owns sign-in; loans need a user row with a role.
 Decision: Svix verifies the raw body. `svix-id` is stored once. A newer `clerkVersion` wins, except a delete, which stays a tombstone. Role lives only in Convex.
+Amended on 2026-11-30 (senior review): `clerkVersion` is Clerk's `updated_at` from the user payload, not the delivery time. Svix signs every retry with the retry's time and retries for about a day, so ordering by delivery let a late retry of an older update overwrite a newer email. Events without `updated_at` (`user.deleted`) use the delivery time; the tombstone wins regardless. Rows written before this change hold a delivery time a few seconds after their `updated_at`, so the next real update still wins.
 Consequences: a deleted account can't lend or borrow, and this is derived when rows are read (its tools read as removed, its requests can't be approved); no loan or tool row is rewritten.
 
 ## ADR-04 One HMAC contract both ways
