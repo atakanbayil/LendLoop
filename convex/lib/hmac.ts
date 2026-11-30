@@ -66,3 +66,22 @@ export function inboundSecrets(): string[] {
     Boolean(secret),
   );
 }
+
+/**
+ * Constant-time string equality for secrets. Convex HTTP actions run in the
+ * V8 runtime, where node:crypto's timingSafeEqual is not available, so both
+ * values are hashed first: the digests are always 32 bytes, which removes any
+ * timing signal from a length difference, and are compared without an early exit.
+ */
+export async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  ]);
+  const x = new Uint8Array(left);
+  const y = new Uint8Array(right);
+  let diff = 0;
+  for (let index = 0; index < x.length; index += 1) diff |= x[index] ^ y[index];
+  return diff === 0;
+}

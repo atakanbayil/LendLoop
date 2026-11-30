@@ -49,7 +49,7 @@ describe("signing", () => {
     expect((await post(t, body, `sha256=${hex.toUpperCase()}`)).status).toBe(200);
   });
 
-  test("T-SIG-5 the same request id returns the stored response", async () => {
+  test("T-SIG-5 a repeated due request id recomputes the same page and writes the run once (claim, ack and finish replay a stored response: replay.test.ts)", async () => {
     const t = setup();
     const { body, signature } = await signedBody({ requestId: "req-replay", runId: "run-replay" });
     const first = await (await post(t, body, signature)).json();
@@ -94,5 +94,32 @@ describe("signing", () => {
       body: JSON.stringify({ ts: Date.now(), requestId: "plain", runId: "run" }),
     });
     expect(response.status).toBe(401);
+  });
+});
+
+describe("constantTimeEqual", () => {
+  test("equal only for the same string, whatever the lengths", async () => {
+    const { constantTimeEqual } = await import("./lib/hmac");
+    expect(await constantTimeEqual("Bearer abc", "Bearer abc")).toBe(true);
+    expect(await constantTimeEqual("Bearer abc", "Bearer abd")).toBe(false);
+    expect(await constantTimeEqual("Bearer abc", "Bearer abcd")).toBe(false);
+    expect(await constantTimeEqual("", "Bearer abc")).toBe(false);
+  });
+});
+
+describe("mock inbox route", () => {
+  test("accepts only its bearer token", async () => {
+    const { setup } = await import("./test.helpers");
+    const t = setup();
+    const send = (authorization: string) =>
+      t.fetch("/mock-inbox", {
+        method: "POST",
+        headers: { authorization, "idempotency-key": "k1", "content-type": "application/json" },
+        body: JSON.stringify({ to: "a@example.test", subject: "s", text: "t" }),
+      });
+    expect((await send("Bearer wrong")).status).toBe(401);
+    expect((await send("Bearer test-mock-token-and-more")).status).toBe(401);
+    expect((await send("")).status).toBe(401);
+    expect((await send("Bearer test-mock-token")).status).toBe(200);
   });
 });

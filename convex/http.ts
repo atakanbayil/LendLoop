@@ -3,6 +3,7 @@ import { z } from "zod";
 import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
+import { constantTimeEqual } from "./lib/hmac";
 import { json, readSigned } from "./lib/http";
 
 const http = httpRouter();
@@ -130,6 +131,7 @@ http.route({
     } catch {
       return json(400, { error: "bad_request" });
     }
+    // Delivery time; applyClerkEvent prefers the user's own updated_at (ADR-03).
     const version = Number(svixTimestamp) * 1000;
     if (!svixId || !Number.isFinite(version)) {
       return json(400, { error: "bad_request" });
@@ -150,7 +152,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const token = process.env.MOCK_INBOX_TOKEN;
     const authorization = request.headers.get("authorization") ?? "";
-    if (!token || authorization !== `Bearer ${token}`) {
+    if (!token || !(await constantTimeEqual(authorization, `Bearer ${token}`))) {
       return json(401, { error: "unauthorized" });
     }
     const idempotencyKey = request.headers.get("idempotency-key");

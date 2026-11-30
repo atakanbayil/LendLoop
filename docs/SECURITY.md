@@ -2,9 +2,17 @@
 
 ## Signing and replay
 
-Every Convex to n8n call and every n8n to Convex call is `POST` with HMAC-SHA256 over the raw body. The receiver reads the body once, checks `X-Signature`, verifies with `crypto.subtle.verify`, parses JSON, checks a strict Zod schema, then checks the 300 second window. A bad caller gets 401 or 400 and does not throw.
+Each inbound endpoint, what authenticates the caller, and what stops a replay. Every row is shown by a test that goes through the real route.
 
-`requestId` is deterministic. The first call stores its response in `requestReceipts`. A repeat within 10 minutes returns that response and does not repeat the side effect. A cron deletes receipts older than 10 minutes, draining the table page by page.
+| Endpoint | Caller | Authentication | Replay protection | Test |
+| --- | --- | --- | --- | --- |
+| `POST /reminders/claim`, `/reminders/ack`, `/reminders/finish` (change state) | n8n WF2 | HMAC-SHA256 over the raw body with `HMAC_SECRET_IN` (or `HMAC_SECRET_IN_PREVIOUS` during a rotation), constant-time verify | `ts` must be within 300 s; the first call stores its response in `requestReceipts` for 10 minutes, and a repeat of the same `requestId` gets that response without the work running again. The receipt outlives the window, so every replay is caught by one or the other. Stored responses hold statuses and counts only. | `convex/replay.test.ts` (one case per route, plus a window case per route); `convex/signing.test.ts` T-SIG-2, T-SIG-3, T-SIG-6 |
+| `POST /reminders/due` (a read) | n8n WF2 | Same HMAC | `ts` within 300 s. No receipt: its only writes (the run row, skipped reminders) are keyed and idempotent, so a repeat recomputes the same page. Its response carries borrower email addresses for the send step and is never stored. | `convex/replay.test.ts`; `convex/reminders.test.ts` T-INT-15; T-SIG-5 |
+| `POST /clerk-webhook` | Clerk, via Svix | Svix signature with `CLERK_WEBHOOK_SECRET` | Svix rejects a timestamp more than 5 minutes off; `svix-id` is stored for 7 days, so a redelivery is a no-op; user updates are ordered by Clerk's `updated_at` (ADR-03) | `convex/replay.test.ts`; `convex/clerk.test.ts` T-CLERK-1, T-CLERK-4, T-CLERK-7 |
+| `POST /mock-inbox` (mock mode only) | the n8n notifier step of WF0, WF1 and WF2 | `Authorization: Bearer MOCK_INBOX_TOKEN`, constant-time compare; closed while the variable is unset | No signature and no time window. A repeated `Idempotency-Key` within 24 hours is stored once, so a replay sends nothing new; anyone holding the token can post new messages. Leave `MOCK_INBOX_TOKEN` unset in production. | `convex/replay.test.ts`; `convex/signing.test.ts` mock inbox route |
+| WF1 webhook in n8n | Convex outbox | HMAC-SHA256 with `HMAC_SECRET_OUT`, constant-time compare in the Verify node | `ts` within 300 s; n8n keeps no receipts, so a replay inside the window would send again, and the notifier's `Idempotency-Key` (the event id) makes that a no-op at Resend and the mock inbox | `scripts/wf1-verify.test.ts` (runs the stored Verify node code) |
+
+WF0, the error workflow, does not call Convex: it posts its alert to the notifier (the row above for the mock inbox; Resend's API key otherwise).
 
 ## Secrets
 

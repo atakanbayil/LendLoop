@@ -85,6 +85,16 @@ describe("reminders", () => {
     ]);
   });
 
+  test("T-INT-15 a due response is never stored with borrower emails; a repeat gets the same page again", async () => {
+    const { t, loanId } = await overdueLoan();
+    const first = await listDue(t, "due-pii", "run-pii");
+    expect(first.body.items.map((item) => item.loanId)).toEqual([loanId]);
+    const receipts = await t.run(async (ctx) => ctx.db.query("requestReceipts").collect());
+    expect(JSON.stringify(receipts)).not.toContain("@");
+    const repeat = await listDue(t, "due-pii", "run-pii");
+    expect(repeat.body.items).toEqual(first.body.items);
+  });
+
   test("T-INT-8 claim twice in one run", async () => {
     const { t, loanId } = await overdueLoan();
     const due = await listDue(t, "due-2", "run-2");

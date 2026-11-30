@@ -45,9 +45,9 @@ Proven by: `convex/domain.test.ts › loan rules › T-DOM-2 request own tool`.
 
 ## INV-09 No overlapping duplicate request
 
-A borrower can't hold two pending requests for the same tool with overlapping dates.
+A borrower can't hold two pending requests for the same tool with overlapping dates. "Pending" is `phaseOf`'s rule: a stored `requested` row whose start date passed is expired and blocks nothing, even before the hourly job stores it.
 Enforced by: `hasOverlappingRequest` in `loans.request` (one row from the `byToolBorrowerStatusStart` index).
-Proven by: `convex/domain.test.ts › loan rules › T-DOM-4 overlapping open request`; `convex/scale.test.ts › existence checks read one indexed row › a borrower's overlapping duplicate is refused even behind 100 other requests`.
+Proven by: `convex/domain.test.ts › loan rules › T-DOM-4 overlapping open request`; `convex/invariants.test.ts › INV-12 a request whose start date passed is expired before the hourly job runs › it no longer blocks a new request from the same borrower (INV-09 uses the same phase rule)`; `convex/scale.test.ts › existence checks read one indexed row › a borrower's overlapping duplicate is refused even behind 100 other requests`.
 
 ## INV-10 One email per event, one reminder per loan per day
 

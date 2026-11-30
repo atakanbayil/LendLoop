@@ -37,84 +37,86 @@ export const due = internalMutation({
     if (args.today !== undefined && (!isISODate(args.today) || !isWithinOneDay(appToday(), args.today))) {
       return httpResult(400, { error: "bad_request" });
     }
-    return await withReceipt(ctx, args.requestId, async () => {
-      const today = args.today ?? appToday();
-      const now = Date.now();
-      const existingRun = await ctx.db
-        .query("automationRuns")
-        .withIndex("byRunId", (q) => q.eq("runId", args.runId))
-        .unique();
-      if (!existingRun) {
-        await ctx.db.insert("automationRuns", {
-          runId: args.runId,
-          date: today,
-          startedAt: now,
-        });
-      }
-
-      // One page of overdue loans. The old version re-read the same first 100
-      // on every call, so a 101st loan was never reached; the cursor moves on.
-      const page = await ctx.db
-        .query("loans")
-        .withIndex("byStatusEnd", (q) =>
-          // Index bound: ISO days sort as strings (lib/dates.ts), so lt is isBefore.
-          q.eq("status", "approved").lt("endDate", today),
-        )
-        .paginate({ numItems: DUE_PAGE_SIZE, cursor: args.cursor ?? null });
-
-      const items = [];
-      for (const loan of page.page) {
-        const key = `rem:${loan._id}:${today}`;
-        const reminder = await ctx.db
-          .query("reminders")
-          .withIndex("byKey", (q) => q.eq("key", key))
-          .unique();
-        if (reminder?.status === "sent") continue;
-        if (
-          reminder?.status === "claimed" &&
-          reminder.leaseUntil !== undefined &&
-          reminder.leaseUntil > now
-        ) {
-          continue;
-        }
-        const borrower = await ctx.db.get(loan.borrowerId);
-        if (!borrower || borrower.deletedAt !== undefined || !borrower.email) {
-          const detail = !borrower || borrower.deletedAt !== undefined
-            ? "account deleted"
-            : "no email";
-          if (!reminder) {
-            await ctx.db.insert("reminders", {
-              key,
-              loanId: loan._id,
-              date: today,
-              status: "skipped",
-              detail,
-              updatedAt: now,
-            });
-          } else if (reminder.status !== "skipped") {
-            await ctx.db.patch(reminder._id, {
-              status: "skipped",
-              detail,
-              updatedAt: now,
-            });
-          }
-          continue;
-        }
-        items.push({
-          loanId: loan._id,
-          reminderKey: key,
-          to: borrower.email,
-          toolName: loan.toolName,
-          endDate: loan.endDate,
-        });
-      }
-
-      return httpResult(200, {
-        today,
-        items,
-        cursor: page.continueCursor,
-        isDone: page.isDone,
+    // No request receipt here: `due` is a read whose only writes (the run row,
+    // skipped reminders) are keyed and idempotent, so a repeat recomputes the
+    // same page instead of replaying a stored response. Storing it would keep
+    // borrower email addresses in requestReceipts (data minimisation, SECURITY.md).
+    const today = args.today ?? appToday();
+    const now = Date.now();
+    const existingRun = await ctx.db
+      .query("automationRuns")
+      .withIndex("byRunId", (q) => q.eq("runId", args.runId))
+      .unique();
+    if (!existingRun) {
+      await ctx.db.insert("automationRuns", {
+        runId: args.runId,
+        date: today,
+        startedAt: now,
       });
+    }
+
+    // One page of overdue loans. The old version re-read the same first 100
+    // on every call, so a 101st loan was never reached; the cursor moves on.
+    const page = await ctx.db
+      .query("loans")
+      .withIndex("byStatusEnd", (q) =>
+        // Index bound: ISO days sort as strings (lib/dates.ts), so lt is isBefore.
+        q.eq("status", "approved").lt("endDate", today),
+      )
+      .paginate({ numItems: DUE_PAGE_SIZE, cursor: args.cursor ?? null });
+
+    const items = [];
+    for (const loan of page.page) {
+      const key = `rem:${loan._id}:${today}`;
+      const reminder = await ctx.db
+        .query("reminders")
+        .withIndex("byKey", (q) => q.eq("key", key))
+        .unique();
+      if (reminder?.status === "sent") continue;
+      if (
+        reminder?.status === "claimed" &&
+        reminder.leaseUntil !== undefined &&
+        reminder.leaseUntil > now
+      ) {
+        continue;
+      }
+      const borrower = await ctx.db.get(loan.borrowerId);
+      if (!borrower || borrower.deletedAt !== undefined || !borrower.email) {
+        const detail = !borrower || borrower.deletedAt !== undefined
+          ? "account deleted"
+          : "no email";
+        if (!reminder) {
+          await ctx.db.insert("reminders", {
+            key,
+            loanId: loan._id,
+            date: today,
+            status: "skipped",
+            detail,
+            updatedAt: now,
+          });
+        } else if (reminder.status !== "skipped") {
+          await ctx.db.patch(reminder._id, {
+            status: "skipped",
+            detail,
+            updatedAt: now,
+          });
+        }
+        continue;
+      }
+      items.push({
+        loanId: loan._id,
+        reminderKey: key,
+        to: borrower.email,
+        toolName: loan.toolName,
+        endDate: loan.endDate,
+      });
+    }
+
+    return httpResult(200, {
+      today,
+      items,
+      cursor: page.continueCursor,
+      isDone: page.isDone,
     });
   },
 });

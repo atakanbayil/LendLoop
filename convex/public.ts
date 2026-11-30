@@ -7,6 +7,7 @@ import { publicQuery } from "./lib/functions";
 import { requireToday } from "./lib/today";
 import { activeTools } from "./tools";
 import { category } from "./lib/validators";
+import { capped } from "./lib/paging";
 
 export const listAvailableTools = publicQuery({
   args: { category: v.optional(category), today: v.string(), paginationOpts: paginationOptsValidator },
@@ -16,7 +17,7 @@ export const listAvailableTools = publicQuery({
     // each tool's open loan, which no index expresses, so it is filtered inside
     // the page: a page can hold fewer rows than asked for, even none, while
     // isDone is false. The client keeps loading until isDone.
-    const result = await activeTools(ctx, args.category).paginate(args.paginationOpts);
+    const result = await activeTools(ctx, args.category).paginate(capped(args.paginationOpts));
 
     // "Available" means a request could be approved today (ADR-16). Owner details,
     // dates and phases stay off the public page (ADR-12).

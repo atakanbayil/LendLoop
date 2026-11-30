@@ -19,6 +19,7 @@ import {
   type Actor,
 } from "./lib/policy";
 import { loanStatus } from "./lib/validators";
+import { capped } from "./lib/paging";
 
 type EventType = Doc<"outbox">["type"];
 
@@ -105,10 +106,14 @@ export async function cancelReservations(
  * overlaps the dates. Their pending requests never overlap each other (this
  * check keeps it so), so the one starting last on or before `endDate` is the
  * only candidate: one indexed row, no scan (ADR-21).
+ * "Pending" is phaseOf's rule (INV-09): a stored `requested` row whose start
+ * passed is already expired, even before the hourly job writes it. If that
+ * candidate is expired, every earlier one started even earlier and is expired
+ * too, and no pending row can start after it, so the one-row read stays exact.
  */
 async function hasOverlappingRequest(
   ctx: { db: QueryCtx["db"] },
-  args: { toolId: Id<"tools">; borrowerId: Id<"users">; startDate: string; endDate: string },
+  args: { toolId: Id<"tools">; borrowerId: Id<"users">; startDate: string; endDate: string; today: string },
 ) {
   const latest = await ctx.db
     .query("loans")
@@ -117,7 +122,7 @@ async function hasOverlappingRequest(
     )
     .order("desc")
     .first();
-  return latest !== null && overlaps(latest, args);
+  return latest !== null && phaseOf(latest, args.today) === "pending" && overlaps(latest, args);
 }
 
 export const request = userMutation({
@@ -129,6 +134,7 @@ export const request = userMutation({
   handler: async (ctx, args) => {
     const tool = await ctx.db.get(args.toolId);
     if (!tool) fail("NOT_FOUND");
+    const today = appToday();
     const owner = await ctx.db.get(tool.ownerId);
     // One guard: listing state, deleted owner (ADR-03), own tool (INV-08), dates
     // (INV-12) and a duplicate overlapping request from the same borrower.
@@ -142,12 +148,13 @@ export const request = userMutation({
         },
         startDate: args.startDate,
         endDate: args.endDate,
-        today: appToday(),
+        today,
         duplicateOpenRequest: await hasOverlappingRequest(ctx, {
           toolId: tool._id,
           borrowerId: ctx.user._id,
           startDate: args.startDate,
           endDate: args.endDate,
+          today,
         }),
       }),
     );
@@ -272,7 +279,7 @@ async function loanPage(
       : ctx.db
           .query("loans")
           .withIndex("byBorrower", (q) => q.eq("borrowerId", ctx.user._id));
-    return decorate(ctx, await query.order("desc").paginate(paginationOpts), today);
+    return decorate(ctx, await query.order("desc").paginate(capped(paginationOpts)), today);
   }
   const query = status
     ? ctx.db
@@ -283,7 +290,7 @@ async function loanPage(
     : ctx.db
         .query("loans")
         .withIndex("byOwner", (q) => q.eq("ownerId", ctx.user._id));
-  return decorate(ctx, await query.order("desc").paginate(paginationOpts), today);
+  return decorate(ctx, await query.order("desc").paginate(capped(paginationOpts)), today);
 }
 
 /**

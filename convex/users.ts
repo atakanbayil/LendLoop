@@ -12,7 +12,20 @@ type ClerkUser = {
   username?: string | null;
   primary_email_address_id?: string | null;
   email_addresses?: ClerkEmail[];
+  /** Milliseconds; when Clerk last changed the user. */
+  updated_at?: number;
 };
+
+/**
+ * The order of two events about one user. Clerk's own updated_at when the
+ * payload has it (user.created, user.updated); otherwise the delivery time
+ * (user.deleted carries no updated_at, and the tombstone wins anyway). Svix
+ * signs every retry with the retry's time, so the delivery time alone would
+ * let a late retry of an older update win (ADR-03).
+ */
+export function eventVersion(data: ClerkUser, deliveredAt: number): number {
+  return typeof data.updated_at === "number" && Number.isFinite(data.updated_at) ? data.updated_at : deliveredAt;
+}
 
 function displayName(data: ClerkUser): string {
   const joined = [data.first_name?.trim(), data.last_name?.trim()]
@@ -93,6 +106,7 @@ export const applyClerkEvent = internalMutation({
     const externalId = data.id;
     if (!externalId) fail("INVALID_INPUT", "Clerk event has no user id");
 
+    const version = eventVersion(data, args.version);
     const existing = await userByExternalId(ctx, externalId);
     if (
       existing?.deletedAt !== undefined &&
@@ -100,7 +114,7 @@ export const applyClerkEvent = internalMutation({
     ) {
       return { applied: false, reason: "tombstone" };
     }
-    if (existing && existing.clerkVersion >= args.version) {
+    if (existing && existing.clerkVersion >= version) {
       return { applied: false, reason: "stale" };
     }
 
@@ -109,7 +123,7 @@ export const applyClerkEvent = internalMutation({
         await ctx.db.patch(existing._id, {
           deletedAt: Date.now(),
           email: undefined,
-          clerkVersion: args.version,
+          clerkVersion: version,
         });
       } else {
         await ctx.db.insert("users", {
@@ -118,7 +132,7 @@ export const applyClerkEvent = internalMutation({
           role: "user",
           trustedLender: false,
           deletedAt: Date.now(),
-          clerkVersion: args.version,
+          clerkVersion: version,
         });
       }
       return { applied: true, reason: "deleted" };
@@ -127,7 +141,7 @@ export const applyClerkEvent = internalMutation({
     const next = {
       name: displayName(data),
       email: primaryEmail(data),
-      clerkVersion: args.version,
+      clerkVersion: version,
     };
     if (existing) {
       await ctx.db.patch(existing._id, next);

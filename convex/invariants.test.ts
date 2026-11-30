@@ -313,6 +313,14 @@ describe("INV-12 a request whose start date passed is expired before the hourly 
     expect(incoming?.actions.approve).toMatchObject({ ok: false, code: "INVALID_STATE" });
   });
 
+  test("it no longer blocks a new request from the same borrower (INV-09 uses the same phase rule)", async () => {
+    const w = await world();
+    await w.insertLoan({ borrower: "user_borrower", status: "requested", start: -1, end: 1 });
+    const today = appToday();
+    const loanId = await w.borrower.mutation(api.loans.request, { toolId: w.toolId, startDate: today, endDate: addDays(today, 1) });
+    expect(await w.status(loanId)).toBe("requested");
+  });
+
   test("a stored expired row is refused the same way", async () => {
     const w = await world();
     const loanId = await w.insertLoan({ borrower: "user_borrower", status: "expired", start: -1, end: 1 });
