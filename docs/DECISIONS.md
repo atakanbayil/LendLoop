@@ -201,7 +201,7 @@ Recorded retrospectively on 2026-11-30: these deviations were logged during the 
 - Workpool is imported from `@convex-dev/workpool/convex.config.js`, the path the installed package exports.
 - The local Convex deployment was created with `CONVEX_AGENT_MODE=anonymous` so codegen and unit tests could run before a Clerk login. `CLERK_JWT_ISSUER_DOMAIN` is a placeholder until the Clerk Frontend API URL is set.
 - The cloudflared image is pinned to `2026.11.1` and its multi-arch digest. The newest release (2026.11.2) was under seven days old when pinned. n8n is pinned to `2.48.7`.
-- CI pins its actions by commit SHA and Node by `.nvmrc` (24.22.1, the version tested); `engines` allows Node 24.
+- CI pins its actions by commit SHA and Node by `.nvmrc`: 24.22.3, the latest Node 24 LTS patch on 2026-11-30 (a security release published 2026-11-10, checked on nodejs.org); `engines` allows any Node 24.
 
 ## ADR-23 Photo bytes are checked in an action
 
