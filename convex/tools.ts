@@ -20,7 +20,7 @@ import {
 import { appToday } from "./lib/dates";
 import { canDeleteTool, canEditTool, canRemoveTool, canRequestTool, type Actor } from "./lib/policy";
 import { requireToday } from "./lib/today";
-import { fail, requireUser, userAction, userMutation, userQuery } from "./lib/functions";
+import { fail, refuse, requireUser, userAction, userMutation, userQuery } from "./lib/functions";
 import { category, condition, imageCredit } from "./lib/validators";
 
 function cleanName(name: string): string {
@@ -154,7 +154,7 @@ export const update = userMutation({
   handler: async (ctx, args) => {
     const tool = await ownedTool(ctx, args.toolId);
     const verdict = canEditTool({ actor: actorOf(ctx.user), tool });
-    if (!verdict.ok) fail(verdict.code, verdict.reason);
+    refuse(verdict);
     await ctx.db.patch(tool._id, {
       name: cleanName(args.name),
       category: args.category,
@@ -177,7 +177,7 @@ export const remove = userMutation({
       approvedLoans: approved,
       today: appToday(),
     });
-    if (!verdict.ok) fail(verdict.code, verdict.reason);
+    refuse(verdict);
     await ctx.db.patch(tool._id, { active: false });
     await dropPhoto(ctx, tool);
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
@@ -192,7 +192,7 @@ export const remove = userMutation({
 function photoVerdict(user: Doc<"users">, tool: Doc<"tools"> | null) {
   if (!tool) fail("NOT_FOUND");
   const verdict = canEditTool({ actor: actorOf(user), tool });
-  if (!verdict.ok) fail(verdict.code, verdict.reason);
+  refuse(verdict);
   return tool;
 }
 

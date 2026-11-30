@@ -1,6 +1,7 @@
 // Client side of a tool photo upload. The server is the authority (type, size,
 // ownership); this side keeps uploads small and strips metadata.
 import type { Id } from "@/convex/_generated/dataModel";
+import { clientRefusal } from "@/lib/errors";
 
 export const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -55,7 +56,7 @@ export async function uploadPhoto(
 ): Promise<void> {
   const url = await calls.generateUploadUrl({ toolId });
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
-  if (!response.ok) throw new Error("The upload failed. Try again.");
+  if (!response.ok) throw clientRefusal("The upload failed.", "Try again.");
   const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
   await calls.setToolImage({ toolId, storageId });
 }

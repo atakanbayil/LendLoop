@@ -7,9 +7,9 @@ import { Inbox } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
 import { EmptyState } from "@/components/EmptyState";
 import { LoanRow } from "@/components/LoanRow";
-import { Alert } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
-import { friendlyError } from "@/lib/errors";
+import { readError, type Refusal } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
 // Which owner actions belong on a row in each phase. Whether each one is enabled,
@@ -32,25 +32,21 @@ export function IncomingClient() {
   const decline = useMutation(api.loans.decline);
   const markReturned = useMutation(api.loans.markReturned);
   const cancel = useMutation(api.loans.cancel);
-  const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
 
   async function run(action: () => Promise<unknown>) {
-    setMessage(null);
+    setFailure(null);
     try {
       await action();
     } catch (error) {
-      setMessage(friendlyError(error));
+      setFailure({ refusal: readError(error) });
     }
   }
 
   return (
     <main className="grid gap-4">
       <h1 className="text-2xl font-semibold text-stone-900">Incoming requests</h1>
-      {message ? (
-        <Alert tone="error" role="alert">
-          {message}
-        </Alert>
-      ) : null}
+      {failure ? <ErrorAlert {...failure} /> : null}
       {status === "LoadingFirstPage" ? <p className="text-stone-700">Loading incoming requests…</p> : null}
       {status !== "LoadingFirstPage" && results.length === 0 ? (
         <EmptyState icon={Inbox} title="No one has requested your tools." />

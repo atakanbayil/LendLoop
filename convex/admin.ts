@@ -4,7 +4,7 @@ import { cancelReservations, declineOpenRequests } from "./loans";
 import { dropPhoto } from "./lib/photos";
 import { canRemoveTool } from "./lib/policy";
 import { requireToday } from "./lib/today";
-import { adminMutation, adminQuery, fail } from "./lib/functions";
+import { adminMutation, adminQuery, fail, refuse } from "./lib/functions";
 import { loanStatus } from "./lib/validators";
 
 export const allLoans = adminQuery({
@@ -52,7 +52,7 @@ export const removeListing = adminMutation({
     const tool = await ctx.db.get(args.toolId);
     if (!tool) fail("NOT_FOUND");
     const verdict = canRemoveTool({ actor: { id: ctx.user._id, role: ctx.user.role }, tool });
-    if (!verdict.ok) fail(verdict.code, verdict.reason);
+    refuse(verdict);
     await ctx.db.patch(tool._id, { active: false, removedBy: reason });
     await dropPhoto(ctx, tool);
     await declineOpenRequests(ctx, tool._id, ctx.user._id);

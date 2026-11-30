@@ -7,7 +7,7 @@ import { internalMutation } from "./_generated/server";
 import { enqueueEvent } from "./outbox";
 import { openLoanOf, openLoansOf } from "./lib/availability";
 import { appToday, overlaps } from "./lib/dates";
-import { fail, userMutation, userQuery } from "./lib/functions";
+import { fail, refuse, userMutation, userQuery } from "./lib/functions";
 import { requireToday } from "./lib/today";
 import {
   canApprove,
@@ -17,7 +17,6 @@ import {
   canMarkReturned,
   phaseOf,
   type Actor,
-  type Verdict,
 } from "./lib/policy";
 import { loanStatus } from "./lib/validators";
 
@@ -25,11 +24,6 @@ type EventType = Doc<"outbox">["type"];
 
 function actorOf(user: Doc<"users">): Actor {
   return { id: user._id, role: user.role };
-}
-
-/** Turn a refused policy verdict into the same ConvexError shape as fail(). */
-function must(verdict: Verdict) {
-  if (!verdict.ok) fail(verdict.code, verdict.reason);
 }
 
 async function readLoan(ctx: MutationCtx, loanId: Id<"loans">) {
@@ -138,7 +132,7 @@ export const request = userMutation({
     const owner = await ctx.db.get(tool.ownerId);
     // One guard: listing state, deleted owner (R-8), own tool (INV-08), dates
     // (INV-12) and a duplicate overlapping request from the same borrower.
-    must(
+    refuse(
       canRequest({
         actor: actorOf(ctx.user),
         tool: {
@@ -187,7 +181,7 @@ export const approve = userMutation({
     const approved = await openLoansOf(ctx, loan.toolId);
     // One guard for owner, state, date (INV-12, no reliance on the expiry cron)
     // and INV-01 (any approved loan on the tool blocks a new approval).
-    must(
+    refuse(
       canApprove({
         actor: actorOf(ctx.user),
         loan,
@@ -212,7 +206,7 @@ export const decline = userMutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
-    must(canDecline({ actor: actorOf(ctx.user), loan, today: appToday() }));
+    refuse(canDecline({ actor: actorOf(ctx.user), loan, today: appToday() }));
     await patchStatus(
       ctx,
       loan,
@@ -228,7 +222,7 @@ export const cancel = userMutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
-    must(canCancel({ actor: actorOf(ctx.user), loan, today: appToday() }));
+    refuse(canCancel({ actor: actorOf(ctx.user), loan, today: appToday() }));
     // Safe only after canCancel: the caller is the borrower or the owner, and an
     // owner can't withdraw a pending request. Tested in invariants.test.ts.
     const recipientId =
@@ -249,7 +243,7 @@ export const markReturned = userMutation({
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
     // D-01: the owner declares the return, once the loan has started.
-    must(canMarkReturned({ actor: actorOf(ctx.user), loan, today: appToday() }));
+    refuse(canMarkReturned({ actor: actorOf(ctx.user), loan, today: appToday() }));
     await patchStatus(
       ctx,
       loan,

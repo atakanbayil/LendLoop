@@ -10,11 +10,11 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadMore } from "@/components/LoadMore";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { ToolCard, categoryLabel } from "@/components/ToolCard";
-import { Alert } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
-import { friendlyError } from "@/lib/errors";
+import { readError, type Refusal } from "@/lib/errors";
 import { uploadPhoto, type PreparedPhoto } from "@/lib/toolPhoto";
 import { useToday } from "@/lib/useToday";
 
@@ -34,7 +34,7 @@ export function ListingsClient() {
   const [removeCurrent, setRemoveCurrent] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<Id<"tools"> | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number]>("other");
   const [condition, setCondition] = useState<(typeof conditions)[number]>("good");
@@ -53,7 +53,7 @@ export function ListingsClient() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    setMessage(null);
+    setFailure(null);
     try {
       setSaving("Saving…");
       let toolId: Id<"tools">;
@@ -69,7 +69,7 @@ export function ListingsClient() {
         try {
           await uploadPhoto(toolId, photo.blob, { generateUploadUrl, setToolImage });
         } catch (error) {
-          setMessage(`The listing was saved, but the photo was not: ${friendlyError(error)}`);
+          setFailure({ refusal: readError(error), lead: "The listing was saved, but the photo was not:" });
           return;
         }
       } else if (editing && removeCurrent) {
@@ -77,7 +77,7 @@ export function ListingsClient() {
       }
       resetForm();
     } catch (error) {
-      setMessage(friendlyError(error));
+      setFailure({ refusal: readError(error) });
     } finally {
       setSaving(null);
     }
@@ -86,11 +86,7 @@ export function ListingsClient() {
   return (
     <main className="grid gap-4">
       <h1 className="text-2xl font-semibold text-stone-900">My listings</h1>
-      {message ? (
-        <Alert tone="error" role="alert">
-          {message}
-        </Alert>
-      ) : null}
+      {failure ? <ErrorAlert {...failure} /> : null}
       <Card>
         <CardHeader>
           <CardTitle>{editing ? "Edit listing" : "List a tool"}</CardTitle>
@@ -160,11 +156,11 @@ export function ListingsClient() {
                 verdict={tool.actions.remove}
                 onClick={async () => {
                   if (!window.confirm(`Remove ${tool.name}?`)) return;
-                  setMessage(null);
+                  setFailure(null);
                   try {
                     await remove({ toolId: tool._id });
                   } catch (error) {
-                    setMessage(friendlyError(error));
+                    setFailure({ refusal: readError(error) });
                   }
                 }}
               />

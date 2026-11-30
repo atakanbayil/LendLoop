@@ -11,13 +11,15 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadMore } from "@/components/LoadMore";
 import { ToolCard } from "@/components/ToolCard";
 import { Alert } from "@/components/ui/alert";
-import { friendlyError } from "@/lib/errors";
+import { ErrorAlert } from "@/components/ErrorAlert";
+import { readError, type Refusal } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
 export function ToolsClient() {
   const [category, setCategory] = useState<Category | undefined>();
   const [openId, setOpenId] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [sent, setSent] = useState(false);
+  const [failure, setFailure] = useState<Refusal | null>(null);
   const clock = useToday();
   const tools = usePaginatedQuery(api.tools.list, clock ? { category, today: clock.today } : "skip", { initialNumItems: 24 });
   const request = useMutation(api.loans.request);
@@ -26,11 +28,12 @@ export function ToolsClient() {
     <main className="grid gap-4">
       <h1 className="text-2xl font-semibold text-stone-900">Tools</h1>
       <CategoryFilter value={category} onChange={setCategory} />
-      {message ? (
-        <Alert tone={message.tone} role="alert">
-          {message.text}
+      {sent ? (
+        <Alert tone="success" role="status">
+          Request sent.
         </Alert>
       ) : null}
+      {failure ? <ErrorAlert refusal={failure} /> : null}
       {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading tools…</p> : null}
       {tools.status === "Exhausted" && tools.results.length === 0 ? <EmptyState icon={Wrench} title="No tools in this category." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -43,13 +46,14 @@ export function ToolsClient() {
               <DateRangeForm
                 today={clock.today}
                 onSubmit={async (startDate, endDate) => {
-                  setMessage(null);
+                  setSent(false);
+                  setFailure(null);
                   try {
                     await request({ toolId: tool._id, startDate, endDate });
                     setOpenId(null);
-                    setMessage({ tone: "success", text: "Request sent." });
+                    setSent(true);
                   } catch (error) {
-                    setMessage({ tone: "error", text: friendlyError(error) });
+                    setFailure(readError(error));
                   }
                 }}
               />

@@ -13,11 +13,12 @@ import { ActionButton } from "@/components/ActionButton";
 import { LoadMore } from "@/components/LoadMore";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Alert } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/ErrorAlert";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { friendlyError } from "@/lib/errors";
+import { readError, type Refusal } from "@/lib/errors";
 import { useToday } from "@/lib/useToday";
 
 const tabs = ["Loans", "Listings", "Users", "Automation"] as const;
@@ -47,7 +48,7 @@ export function AdminClient() {
 function AdminConsole() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Loans");
   const [status, setStatus] = useState<(typeof statuses)[number] | undefined>();
-  const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
   const loans = usePaginatedQuery(api.admin.allLoans, tab === "Loans" ? { status } : "skip", { initialNumItems: 20 });
   const clock = useToday();
   const listings = usePaginatedQuery(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip", { initialNumItems: 24 });
@@ -64,11 +65,11 @@ function AdminConsole() {
   const setTrusted = useMutation(api.admin.setTrustedLender);
 
   async function run(action: () => Promise<unknown>) {
-    setMessage(null);
+    setFailure(null);
     try {
       await action();
     } catch (error) {
-      setMessage(friendlyError(error));
+      setFailure({ refusal: readError(error) });
     }
   }
 
@@ -88,11 +89,7 @@ function AdminConsole() {
           </button>
         ))}
       </div>
-      {message ? (
-        <Alert tone="error" role="alert">
-          {message}
-        </Alert>
-      ) : null}
+      {failure ? <ErrorAlert {...failure} /> : null}
       {tab === "Loans" ? (
         <section className="grid gap-3">
           <label className={`${labelClass} max-w-xs`}>
