@@ -47,17 +47,22 @@ async function world(loans: LoanSpec[], opts: { deleteBorrower?: boolean; admin?
   return { t, owner, borrower, admin, toolId, today, ids };
 }
 
-async function outcome(run: () => Promise<unknown>): Promise<string> {
+// ADR-20: a refusal is the verdict itself. The mutation's ConvexError carries the
+// same code, reason and next step the button showed, so the user reads the same
+// sentence whether the button stopped them or the server did.
+async function outcome(run: () => Promise<unknown>): Promise<unknown> {
   try {
     await run();
     return "ok";
   } catch (error) {
-    return (error as { data?: { code?: string } }).data?.code ?? `threw: ${String(error)}`;
+    return (error as { data?: unknown }).data ?? `threw: ${String(error)}`;
   }
 }
 
-function expected(verdict: Verdict): string {
-  return verdict.ok ? "ok" : verdict.code;
+function expected(verdict: Verdict): unknown {
+  if (verdict.ok) return "ok";
+  const { code, reason, nextStep } = verdict;
+  return nextStep === undefined ? { code, reason } : { code, reason, nextStep };
 }
 
 const page = { numItems: 20, cursor: null };
@@ -101,7 +106,7 @@ describe("INV-07 can_matches_mutation_outcome: loans.incoming / loans.mine", () 
           const verdict = (row as unknown as { actions: Record<string, Verdict> }).actions[action];
           expect(verdict, `actions.${action} present`).toBeDefined();
           const result = await outcome(() => user.mutation(api.loans[action], { loanId: w.ids[0] }));
-          expect(result).toBe(expected(verdict));
+          expect(result).toEqual(expected(verdict));
         });
       }
     }
@@ -132,7 +137,7 @@ describe("INV-07 can_matches_mutation_outcome: tools", () => {
             endDate: addDays(w.today, 11),
           }),
         );
-        expect(result).toBe(expected(verdict));
+        expect(result).toEqual(expected(verdict));
       });
     }
 
@@ -142,7 +147,7 @@ describe("INV-07 can_matches_mutation_outcome: tools", () => {
       const verdict = (row as unknown as { actions: { remove: Verdict } }).actions.remove;
       expect(verdict).toBeDefined();
       const result = await outcome(() => w.owner.mutation(api.tools.remove, { toolId: w.toolId }));
-      expect(result).toBe(expected(verdict));
+      expect(result).toEqual(expected(verdict));
     });
 
     test(`admin remove · ${scenario.name}`, async () => {
@@ -153,7 +158,27 @@ describe("INV-07 can_matches_mutation_outcome: tools", () => {
       const result = await outcome(() =>
         w.admin!.mutation(api.admin.removeListing, { toolId: w.toolId, reason: "Unsafe" }),
       );
-      expect(result).toBe(expected(verdict));
+      expect(result).toEqual(expected(verdict));
     });
   }
+});
+
+describe("INV-07 a race the button could not see", () => {
+  test("approve shown as allowed, refused by the server: the error is the verdict the button would show now", async () => {
+    const w = await world([
+      { status: "requested", start: 2, end: 3 },
+      { status: "requested", start: 5, end: 6, borrower: "user_other" },
+    ]);
+    // Both buttons are enabled on the owner's screen.
+    const before = await w.owner.query(api.loans.incoming, { paginationOpts: page, today: w.today });
+    const stale = before.page.find((row) => row._id === w.ids[1])!;
+    expect(stale.actions.approve).toEqual({ ok: true });
+    // The first approval lands; the screen has not refreshed yet.
+    await w.owner.mutation(api.loans.approve, { loanId: w.ids[0] });
+    const error = await outcome(() => w.owner.mutation(api.loans.approve, { loanId: w.ids[1] }));
+    const after = await w.owner.query(api.loans.incoming, { paginationOpts: page, today: w.today });
+    const fresh = after.page.find((row) => row._id === w.ids[1])!.actions.approve;
+    expect(fresh).toMatchObject({ ok: false, code: "CONFLICT", nextStep: expect.any(String) });
+    expect(error).toEqual(expected(fresh));
+  });
 });
