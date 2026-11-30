@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # One run per PR commit (pull_request); push runs only for main, after a merge.
   push:
+    branches: [main]
   pull_request:
 
 permissions:

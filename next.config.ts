@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
+// Security headers are a production item (docs/PRODUCTION.md).
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

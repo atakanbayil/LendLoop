@@ -2,7 +2,9 @@
 
 This repository is a neighbourhood-scale demo. The items below are the production gap.
 
-- Put rate limits on `public.listAvailableTools` and on the HTTP routes. Every list is paginated, so one call reads one page.
+- Put rate limits on `public.listAvailableTools` and on the HTTP routes. Every list is paginated and the server caps a page at 100 rows, so one call reads one bounded page.
+- Rate-limit `tools.generateUploadUrl` per user (for example with the `@convex-dev/rate-limiter` component). Today any signed-in user can create a listing and ask for upload URLs without limit; an upload is checked only when it is attached, and an unattached file lives up to 24 hours before the orphan sweep deletes it, which is a window for filling storage.
+- Send security headers from Next.js: a Content-Security-Policy that allows scripts from the app and Clerk, connections to the Convex deployment, and images from the Convex storage origin; `frame-ancestors 'none'`; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`. None are set in this demo. Photo files are served by Convex from its own origin with their checked image type (ADR-23).
 - Send Convex function errors and n8n WF0 alerts to Sentry or Datadog. The app already shows failed events and uncertain reminders.
 - Rotate `HMAC_SECRET_IN` by setting the old value as `HMAC_SECRET_IN_PREVIOUS`, deploying the new secret to n8n, then removing the previous secret after the 300 second window.
 - Run n8n in queue mode with Postgres, and back that database up. The demo uses the default sqlite volume.
