@@ -11,7 +11,7 @@
     "test:watch": "vitest",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "scan:secrets:history": "node scripts/scan-secrets.mjs --history",
-    "seed:dev": "node scripts/seed-dev.mjs"
+    "seed": "python3 scripts/seed.py"
   },
   "dependencies": {
     "@clerk/nextjs": "7.10.8",
