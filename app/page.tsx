@@ -1,7 +1,7 @@
 "use client";
 
 import { SignInButton } from "@clerk/nextjs";
-import { useConvexAuth, usePaginatedQuery } from "convex/react";
+import { useConvexAuth } from "convex/react";
 import { Wrench } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -13,14 +13,15 @@ import { categoryLabel } from "@/components/ToolCard";
 import { ToolPhoto } from "@/components/ToolPhoto";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 export default function Home() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const [category, setCategory] = useState<Category | undefined>();
   const clock = useToday();
-  // Pages over active tools; a page can come back with fewer available ones (ADR-21).
-  const tools = usePaginatedQuery(api.public.listAvailableTools, clock ? { category, today: clock.today } : "skip", { initialNumItems: 24 });
+  // Pages over active tools; a page can come back with fewer available ones, even none (ADR-24).
+  const tools = usePagedList(api.public.listAvailableTools, clock ? { category, today: clock.today } : "skip");
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
@@ -41,7 +42,7 @@ export default function Home() {
       </header>
       <CategoryFilter value={category} onChange={setCategory} />
       {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading tools…</p> : null}
-      {tools.status === "Exhausted" && tools.results.length === 0 ? (
+      {tools.empty ? (
         <EmptyState icon={Wrench} title="No tools are available right now.">
           {isAuthenticated ? (
             <Link className="font-medium text-emerald-800 underline underline-offset-2" href="/listings">
@@ -67,7 +68,7 @@ export default function Home() {
           ))}
         </ul>
       ) : null}
-      <LoadMore status={tools.status} loadMore={tools.loadMore} />
+      <LoadMore status={tools.status} loadMore={tools.loadMore} gaveUp={tools.gaveUp} />
     </main>
   );
 }

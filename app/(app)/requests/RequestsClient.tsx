@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Inbox } from "lucide-react";
@@ -10,17 +10,14 @@ import { LoanRow } from "@/components/LoanRow";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { readError, type Refusal } from "@/lib/errors";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 const OPEN_PHASES: string[] = ["pending", "reserved", "out", "overdue"];
 
 export function RequestsClient() {
   const clock = useToday();
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.loans.mine,
-    clock ? { today: clock.today } : "skip",
-    { initialNumItems: 20 },
-  );
+  const { results, status, loadMore, empty } = usePagedList(api.loans.mine, clock ? { today: clock.today } : "skip", 20);
   const cancel = useMutation(api.loans.cancel);
   const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
 
@@ -29,7 +26,7 @@ export function RequestsClient() {
       <h1 className="text-2xl font-semibold text-stone-900">My requests</h1>
       {failure ? <ErrorAlert {...failure} /> : null}
       {status === "LoadingFirstPage" ? <p className="text-stone-700">Loading your requests…</p> : null}
-      {status !== "LoadingFirstPage" && results.length === 0 ? (
+      {empty ? (
         <EmptyState icon={Inbox} title="You have not requested a tool.">
           Browse the tools and send a request.
         </EmptyState>

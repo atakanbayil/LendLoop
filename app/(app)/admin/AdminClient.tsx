@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { readError, type Refusal } from "@/lib/errors";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 const tabs = ["Loans", "Listings", "Users", "Automation"] as const;
@@ -49,16 +50,15 @@ function AdminConsole() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Loans");
   const [status, setStatus] = useState<(typeof statuses)[number] | undefined>();
   const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
-  const loans = usePaginatedQuery(api.admin.allLoans, tab === "Loans" ? { status } : "skip", { initialNumItems: 20 });
+  const loans = usePagedList(api.admin.allLoans, tab === "Loans" ? { status } : "skip", 20);
   const clock = useToday();
-  const listings = usePaginatedQuery(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip", { initialNumItems: 24 });
-  const users = usePaginatedQuery(api.admin.listUsers, tab === "Users" ? {} : "skip", { initialNumItems: 20 });
+  const listings = usePagedList(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip");
+  const users = usePagedList(api.admin.listUsers, tab === "Users" ? {} : "skip", 20);
   const health = useQuery(api.admin.automationHealth, tab === "Automation" && clock ? { today: clock.today } : "skip");
-  const failedEvents = usePaginatedQuery(api.admin.failedEvents, tab === "Automation" ? {} : "skip", { initialNumItems: 10 });
-  const failedReminders = usePaginatedQuery(api.admin.problemReminders, tab === "Automation" ? { status: "failed" } : "skip", { initialNumItems: 10 });
-  const uncertainReminders = usePaginatedQuery(api.admin.problemReminders, tab === "Automation" ? { status: "uncertain" } : "skip", { initialNumItems: 10 });
-  const problemsLoaded = [failedEvents, failedReminders, uncertainReminders].every((list) => list.status !== "LoadingFirstPage");
-  const noProblems = problemsLoaded && [failedEvents, failedReminders, uncertainReminders].every((list) => list.results.length === 0);
+  const failedEvents = usePagedList(api.admin.failedEvents, tab === "Automation" ? {} : "skip", 10);
+  const failedReminders = usePagedList(api.admin.problemReminders, tab === "Automation" ? { status: "failed" } : "skip", 10);
+  const uncertainReminders = usePagedList(api.admin.problemReminders, tab === "Automation" ? { status: "uncertain" } : "skip", 10);
+  const noProblems = [failedEvents, failedReminders, uncertainReminders].every((list) => list.empty);
   // Recomputed on every render; useToday re-renders at least every 30 s.
   const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
   const removeListing = useMutation(api.admin.removeListing);
@@ -106,7 +106,7 @@ function AdminConsole() {
             </select>
           </label>
           {loans.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading loans…</p> : null}
-          {loans.status !== "LoadingFirstPage" && loans.results.length === 0 ? <p className="text-stone-700">No loans match this filter.</p> : null}
+          {loans.empty ? <p className="text-stone-700">No loans match this filter.</p> : null}
           {loans.results.map((loan) => (
             <div key={loan._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words">
@@ -116,12 +116,13 @@ function AdminConsole() {
               <StatusBadge status={loan.status} />
             </div>
           ))}
+          <LoadMore status={loans.status} loadMore={loans.loadMore} step={20} />
         </section>
       ) : null}
       {tab === "Listings" ? (
         <section className="grid gap-3">
           {listings.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading listings…</p> : null}
-          {listings.status === "Exhausted" && listings.results.length === 0 ? <p className="text-stone-700">No active listings.</p> : null}
+          {listings.empty ? <p className="text-stone-700">No active listings.</p> : null}
           {listings.results.map((tool) => (
             <div key={tool._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words font-medium text-stone-900">{tool.name}</span>
@@ -137,13 +138,13 @@ function AdminConsole() {
               />
             </div>
           ))}
-          <LoadMore status={listings.status} loadMore={listings.loadMore} />
+          <LoadMore status={listings.status} loadMore={listings.loadMore} gaveUp={listings.gaveUp} />
         </section>
       ) : null}
       {tab === "Users" ? (
         <section className="grid gap-3">
           {users.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading users…</p> : null}
-          {users.status !== "LoadingFirstPage" && users.results.length === 0 ? <p className="text-stone-700">No users yet.</p> : null}
+          {users.empty ? <p className="text-stone-700">No users yet.</p> : null}
           {users.results.map((user) => (
             <label key={user._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words">
@@ -167,6 +168,7 @@ function AdminConsole() {
               </span>
             </label>
           ))}
+          <LoadMore status={users.status} loadMore={users.loadMore} step={20} />
         </section>
       ) : null}
       {tab === "Automation" ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useAction, useMutation, usePaginatedQuery } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { readError, type Refusal } from "@/lib/errors";
 import { uploadPhoto, type PreparedPhoto } from "@/lib/toolPhoto";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
@@ -23,7 +24,7 @@ const conditions = ["new", "good", "fair", "worn"] as const;
 
 export function ListingsClient() {
   const clock = useToday();
-  const tools = usePaginatedQuery(api.tools.mine, clock ? { today: clock.today } : "skip", { initialNumItems: 24 });
+  const tools = usePagedList(api.tools.mine, clock ? { today: clock.today } : "skip");
   const create = useMutation(api.tools.create);
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
@@ -132,7 +133,7 @@ export function ListingsClient() {
         </CardContent>
       </Card>
       {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading your listings…</p> : null}
-      {tools.status === "Exhausted" && tools.results.length === 0 ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
+      {tools.empty ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tools.results.map((tool) => (
           <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition} image={tool.image} status={tool.active ? "active" : "removed"}>
@@ -168,7 +169,7 @@ export function ListingsClient() {
           </ToolCard>
         ))}
       </div>
-      <LoadMore status={tools.status} loadMore={tools.loadMore} />
+      <LoadMore status={tools.status} loadMore={tools.loadMore} gaveUp={tools.gaveUp} />
     </main>
   );
 }

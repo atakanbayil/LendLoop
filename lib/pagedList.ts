@@ -1,14 +1,17 @@
-// What a paginated list does with a short or empty page. Pure, so the rule is
-// tested against real Convex pages without rendering React. This file states
-// today's behaviour (no automatic loads; "empty" as soon as a page arrived with
-// no rows, the rule half of the lists use) so the next commit can fix it.
+// What a paginated list does with a short or empty page (ADR-24). Pure, so the
+// rule is tested against real Convex pages without rendering React.
+//
+// A server-side filter (available today, deleted owner) can remove every row of
+// a page while more pages follow. The list then fetches the next page by
+// itself, up to MAX_AUTO_LOADS pages, and says "nothing here" only once every
+// page is read.
 import type { PaginationStatus } from "convex/react";
 
 /** Rows asked for per page by every list. */
 export const PAGE_SIZE = 24;
 
 /** Automatic loads a list makes on its own before it leaves the choice to the user. */
-export const MAX_AUTO_LOADS = 0;
+export const MAX_AUTO_LOADS = 10;
 
 export type PageState = { status: PaginationStatus; visible: number; autoLoads: number };
 
@@ -19,5 +22,10 @@ export function shouldAutoLoad(state: PageState): boolean {
 
 /** Whether to show "nothing here": only once every page is read and none had a row. */
 export function isEmpty(state: Pick<PageState, "status" | "visible">): boolean {
-  return state.status !== "LoadingFirstPage" && state.visible === 0;
+  return state.status === "Exhausted" && state.visible === 0;
+}
+
+/** Whether the list stopped loading by itself with nothing to show yet; the UI says so next to "Load more". */
+export function gaveUpLooking(state: PageState): boolean {
+  return state.status === "CanLoadMore" && state.visible === 0 && state.autoLoads >= MAX_AUTO_LOADS;
 }

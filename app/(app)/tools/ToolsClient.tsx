@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Wrench } from "lucide-react";
@@ -13,6 +13,7 @@ import { ToolCard } from "@/components/ToolCard";
 import { Alert } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { readError, type Refusal } from "@/lib/errors";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 export function ToolsClient() {
@@ -21,7 +22,7 @@ export function ToolsClient() {
   const [sent, setSent] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
   const clock = useToday();
-  const tools = usePaginatedQuery(api.tools.list, clock ? { category, today: clock.today } : "skip", { initialNumItems: 24 });
+  const tools = usePagedList(api.tools.list, clock ? { category, today: clock.today } : "skip");
   const request = useMutation(api.loans.request);
 
   return (
@@ -35,7 +36,7 @@ export function ToolsClient() {
       ) : null}
       {failure ? <ErrorAlert refusal={failure} /> : null}
       {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading tools…</p> : null}
-      {tools.status === "Exhausted" && tools.results.length === 0 ? <EmptyState icon={Wrench} title="No tools in this category." /> : null}
+      {tools.empty ? <EmptyState icon={Wrench} title="No tools in this category." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tools.results.map((tool) => (
           <ToolCard key={tool._id} {...tool}>
@@ -61,7 +62,7 @@ export function ToolsClient() {
           </ToolCard>
         ))}
       </div>
-      <LoadMore status={tools.status} loadMore={tools.loadMore} />
+      <LoadMore status={tools.status} loadMore={tools.loadMore} gaveUp={tools.gaveUp} />
     </main>
   );
 }

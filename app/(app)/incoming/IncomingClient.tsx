@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Inbox } from "lucide-react";
@@ -10,6 +10,7 @@ import { LoanRow } from "@/components/LoanRow";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { readError, type Refusal } from "@/lib/errors";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 // Which owner actions belong on a row in each phase. Whether each one is enabled,
@@ -23,11 +24,7 @@ const ACTIONS_BY_PHASE: Record<string, string[]> = {
 
 export function IncomingClient() {
   const clock = useToday();
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.loans.incoming,
-    clock ? { today: clock.today } : "skip",
-    { initialNumItems: 20 },
-  );
+  const { results, status, loadMore, empty } = usePagedList(api.loans.incoming, clock ? { today: clock.today } : "skip", 20);
   const approve = useMutation(api.loans.approve);
   const decline = useMutation(api.loans.decline);
   const markReturned = useMutation(api.loans.markReturned);
@@ -48,7 +45,7 @@ export function IncomingClient() {
       <h1 className="text-2xl font-semibold text-stone-900">Incoming requests</h1>
       {failure ? <ErrorAlert {...failure} /> : null}
       {status === "LoadingFirstPage" ? <p className="text-stone-700">Loading incoming requests…</p> : null}
-      {status !== "LoadingFirstPage" && results.length === 0 ? (
+      {empty ? (
         <EmptyState icon={Inbox} title="No one has requested your tools." />
       ) : null}
       {results.map((loan) => (

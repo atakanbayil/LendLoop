@@ -191,3 +191,13 @@ Status: Accepted (supersedes the upload check of ADR-13)
 Context: The server trusted the Content-Type the browser declared, so an SVG uploaded as `image/png` was accepted (OWASP File Upload Cheat Sheet: never trust the declared type).
 Decision: `setToolImage` is an action: it checks who may change the listing, reads the size from `_storage`, reads the file's first 12 bytes and requires a JPEG, PNG or WebP signature, then an internal mutation checks the owner again and attaches the file. A refused file is deleted unless another listing holds it.
 Consequences: one more round trip per upload. The seed's `tools:setImage` goes through the same checks.
+
+## ADR-24 A filtered page is followed on the client
+
+Status: Accepted
+
+Decided and recorded on 2026-11-30 (PR #1 review).
+
+Context: ADR-21 filters "available today" and "owner deleted" inside a page, because no index expresses them. When every row of a page is filtered out while more pages follow, the list looked empty: no rows and only a "Load more" button, and half of the lists even showed their "nothing here" message.
+Decision: The client keeps paging. `lib/pagedList.ts` holds the rule and `lib/usePagedList.ts` applies it to every paginated list: when a page arrives with no visible row and more pages exist, the list fetches the next page by itself, up to 10 pages (`MAX_AUTO_LOADS`); "nothing here" shows only once every page is read with no row; past the cap the list says it found nothing in the pages checked so far, next to "Load more". The server could fill pages instead, but a Convex query may call `paginate` only once, so that needs `convex-helpers` streams and a different client hook for each list; the client rule is one small module and keeps every server page to one index read of a fixed size.
+Consequences: a page mostly made of unavailable tools costs extra round trips, at most ten automatic ones per argument set. Admin Loans and Users now have "Load more" too.
