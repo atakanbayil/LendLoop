@@ -1,6 +1,6 @@
 # Live tests
 
-These seven cases are not unit tests. `npm test` covers the Convex side only. Run the live cases against a published n8n and the Convex dev deployment, with the notifier in mock mode, after the README section "n8n from zero".
+These seven cases are not unit tests. `npm test` covers the Convex side only. Run the live cases against a published n8n and the Convex dev deployment, with the notifier in mock mode, after the README Quick start.
 
 Sign each Convex call with `scripts/sign.mjs` and `curl`. Count messages in the `mockInbox` table. Do not put secrets in the command line history; pass `HMAC_SECRET` from the Convex env in the shell only.
 

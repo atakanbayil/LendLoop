@@ -29,3 +29,39 @@ describe("README", () => {
     for (const [, name] of readme.matchAll(/npm run ([\w:-]+)/g)) expect({ name, exists: scripts.includes(name) }).toEqual({ name, exists: true });
   });
 });
+
+describe("README setup steps", () => {
+  const quick = /^## Quick start\n([\s\S]*?)(?=^## )/m.exec(readme)?.[1] ?? "";
+
+  test("uses no platform-specific shell one-liners", () => {
+    for (const pattern of [/sed -i/, /openssl /, /\bawk\b/, /pbcopy/]) {
+      expect({ pattern: String(pattern), found: pattern.test(readme) }).toEqual({ pattern: String(pattern), found: false });
+    }
+  });
+
+  test("every node script it runs exists", () => {
+    for (const [, path] of readme.matchAll(/node (scripts\/[\w.-]+\.mjs)/g)) {
+      expect({ path, exists: existsSync(join(root, path)) }).toEqual({ path, exists: true });
+    }
+  });
+
+  // A value may only be asked for after the step that produces it.
+  test.each([
+    ["npx convex env set", "npx convex dev"],
+    ["N8N_WF1_URL", "n8n-env.mjs --tunnel"],
+    ["CLERK_WEBHOOK_SECRET", "/clerk-webhook"],
+    ["n8n-import.mjs", "convex-secrets.mjs"],
+    ["n8n-import.mjs", "docker compose -f n8n/docker-compose.yml up -d"],
+    ["users:setRole", "sign up"],
+  ])("Quick start asks for %s only after %s", (needs, producedBy) => {
+    const produced = quick.indexOf(producedBy);
+    const used = quick.indexOf(needs);
+    expect({ needs, producedBy, produced: produced >= 0, used: used >= 0 }).toEqual({ needs, producedBy, produced: true, used: true });
+    expect({ needs, producedBy, order: used > produced }).toEqual({ needs, producedBy, order: true });
+  });
+
+  test("installs with the lockfile", () => {
+    expect(quick).toContain("`npm ci`");
+    expect(quick).not.toContain("npm install");
+  });
+});
