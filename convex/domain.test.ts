@@ -25,11 +25,16 @@ describe("public and access", () => {
       last: "Yilmaz",
       svixId: "svix_owner",
     });
-    await owner.mutation(api.tools.create, drill);
+    const toolId = await owner.mutation(api.tools.create, drill);
+    // Give the tool a photo with a seed credit, so leaving them out is shown, not assumed.
+    const photo = await t.run(async (ctx) => ctx.storage.store(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/jpeg" })));
+    const credit = { author: "NIOSH", license: "Public domain", source: "https://commons.wikimedia.org/wiki/File:Drill.jpg" };
+    await t.action(internal.tools.setImage, { toolId, storageId: photo, credit });
     const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
     expect(rows).toHaveLength(1);
-    // The photo is the only addition; it carries no owner data.
-    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
+    // The brief: "a read-only list of tools (name and category only)". The id is
+    // the list key. No photo, no credit, no owner data (ADR-12).
+    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "name"]);
   });
 
   test("T-PUB-2 hides a tool on loan today and a removed tool", async () => {
