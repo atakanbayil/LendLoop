@@ -177,6 +177,24 @@ describe("tool photos: the bytes decide the type", () => {
     expect(sniffImageType(new Uint8Array(bytes))).toBe(type);
   });
 
+  const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+  test("a PNG signature declared as text/html is refused and deleted (it would be served as HTML)", async () => {
+    const { t, owner, toolId } = await world();
+    const polyglot = new Uint8Array([...PNG_SIGNATURE, ...new TextEncoder().encode("<html><script>alert(1)</script></html>")]);
+    const file = await storeBytes(t, polyglot, "text/html");
+    await expectCode(setPhoto(owner, { toolId, storageId: file }), "INVALID_INPUT");
+    expect(await fileExists(t, file)).toBe(false);
+    expect((await toolOf(t, toolId))?.imageId).toBeUndefined();
+  });
+
+  test("a PNG declared as image/jpeg is refused and deleted: the declared and the real type must match", async () => {
+    const { t, owner, toolId } = await world();
+    const file = await storeBytes(t, new Uint8Array([...PNG_SIGNATURE, 0, 0, 0, 0]), "image/jpeg");
+    await expectCode(setPhoto(owner, { toolId, storageId: file }), "INVALID_INPUT");
+    expect(await fileExists(t, file)).toBe(false);
+  });
+
   test("a file another listing holds is never deleted, even when its bytes are not an image", async () => {
     const { t, owner, other, toolId } = await world();
     const otherTool = await other.mutation(api.tools.create, { name: "Saw", category: "power_tools", condition: "good", description: "" });
