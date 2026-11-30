@@ -4,7 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { isRunMissed } from "./lib/automation";
 import { LEASE_MS } from "./reminders";
 import { appTimeZone, appToday, minutesOfDay } from "./lib/dates";
-import { seedUser, setup } from "./test.helpers";
+import { expectCode, seedUser, setup } from "./test.helpers";
 import wf2 from "../n8n/wf2-overdue.json";
 
 afterEach(() => {
@@ -379,6 +379,31 @@ describe("reminders", () => {
     expect(activity[0]?.at).toBe(base + 12_000);
     expect(activity.some((entry) => entry.at === base + 1000)).toBe(false);
     expect(activity.some((entry) => entry.at === base + 2000)).toBe(false);
+  });
+
+  test("activity: the owner, the borrower and an admin see the loan's notifications; anyone else is refused", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00+03:00"));
+    const t = setup();
+    const person = (id: string) => seedUser(t, { id: `user_${id}`, email: `${id}@example.test`, first: "A", last: "B", svixId: `svix_${id}` });
+    const owner = await person("owner");
+    const borrower = await person("borrower");
+    const stranger = await person("stranger");
+    const admin = await person("admin");
+    await t.mutation(internal.users.setRole, { email: "admin@example.test", role: "admin" });
+    const toolId = await owner.mutation(api.tools.create, drill);
+    const loanId = await borrower.mutation(api.loans.request, { toolId, startDate: "2026-12-02", endDate: "2026-12-03" });
+    vi.advanceTimersByTime(1000);
+    await owner.mutation(api.loans.approve, { loanId });
+    for (const viewer of [owner, borrower, admin]) {
+      const entries = await viewer.query(api.loans.activity, { loanId });
+      // Newest first: the approval, then the request.
+      expect(entries.map((entry) => [entry.kind, entry.type])).toEqual([
+        ["notification", "request.approved"],
+        ["notification", "request.created"],
+      ]);
+    }
+    await expectCode(stranger.query(api.loans.activity, { loanId }), "FORBIDDEN");
   });
 
   test("invalid claim loan id is 400", async () => {
