@@ -65,19 +65,29 @@ export async function dropPhoto(ctx: MutationCtx, tool: Doc<"tools">) {
   await ctx.storage.delete(tool.imageId);
 }
 
-/** Deletes files no tool points at once they are a day old (abandoned uploads). */
-export async function purgeOrphans(ctx: MutationCtx, now: number) {
-  const cutoff = now - 24 * 60 * 60 * 1000;
-  let scanned = 0;
+export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
+export const ORPHAN_PAGE_SIZE = 1000;
+
+/**
+ * One page of the orphan sweep: deletes files no tool points at that were
+ * created before the cutoff. _storage is read in creation order, so the sweep
+ * is done once it reaches the cutoff or the end of the table; otherwise the
+ * caller schedules the next page with the returned cursor.
+ */
+export async function purgeOrphanPage(ctx: MutationCtx, cutoff: number, cursor: string | null) {
+  const page = await ctx.db.system.query("_storage").paginate({ numItems: ORPHAN_PAGE_SIZE, cursor });
   let deleted = 0;
-  // _storage is read in creation order; stop at the cutoff or after 1000 files.
-  for await (const file of ctx.db.system.query("_storage")) {
-    if (file._creationTime >= cutoff || scanned >= 1000) break;
-    scanned += 1;
+  let reachedCutoff = false;
+  for (const file of page.page) {
+    if (file._creationTime >= cutoff) {
+      reachedCutoff = true;
+      break;
+    }
     if (!(await holderOf(ctx, file._id))) {
       await ctx.storage.delete(file._id);
       deleted += 1;
     }
   }
-  return { scanned, deleted };
+  const next = reachedCutoff || page.isDone ? null : page.continueCursor;
+  return { scanned: page.page.length, deleted, next };
 }

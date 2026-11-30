@@ -1,9 +1,10 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { declineOpenRequests } from "./loans";
 import { availabilityOf } from "./lib/availability";
-import { attachPhoto, dropPhoto, photoOf, purgeOrphans } from "./lib/photos";
+import { attachPhoto, dropPhoto, ORPHAN_AGE_MS, photoOf, purgeOrphanPage } from "./lib/photos";
 import { appToday } from "./lib/dates";
 import { canDeleteTool, canEditTool, canRemoveTool, canRequestTool, type Actor } from "./lib/policy";
 import { requireToday } from "./lib/today";
@@ -232,8 +233,19 @@ export const setImage = internalMutation({
   },
 });
 
-/** Daily: delete uploads no tool points at once they are older than 24 hours. */
+/**
+ * Daily: delete uploads no tool points at once they are older than 24 hours.
+ * Works through _storage a page at a time; each page schedules the next one with
+ * the same cutoff until it reaches the cutoff or the end of the table.
+ */
 export const purgeOrphanImages = internalMutation({
-  args: {},
-  handler: async (ctx) => await purgeOrphans(ctx, Date.now()),
+  args: { cursor: v.optional(v.string()), cutoff: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const cutoff = args.cutoff ?? Date.now() - ORPHAN_AGE_MS;
+    const result = await purgeOrphanPage(ctx, cutoff, args.cursor ?? null);
+    if (result.next !== null) {
+      await ctx.scheduler.runAfter(0, internal.tools.purgeOrphanImages, { cursor: result.next, cutoff });
+    }
+    return result;
+  },
 });
