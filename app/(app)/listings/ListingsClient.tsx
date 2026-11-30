@@ -7,12 +7,14 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { PackageOpen } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
 import { EmptyState } from "@/components/EmptyState";
+import { PhotoPicker } from "@/components/PhotoPicker";
 import { ToolCard, categoryLabel } from "@/components/ToolCard";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { friendlyError } from "@/lib/errors";
+import { uploadPhoto, type PreparedPhoto } from "@/lib/toolPhoto";
 import { useToday } from "@/lib/useToday";
 
 const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
@@ -24,6 +26,12 @@ export function ListingsClient() {
   const create = useMutation(api.tools.create);
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
+  const generateUploadUrl = useMutation(api.tools.generateUploadUrl);
+  const setToolImage = useMutation(api.tools.setToolImage);
+  const removeToolImage = useMutation(api.tools.removeToolImage);
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
+  const [removeCurrent, setRemoveCurrent] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<Id<"tools"> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -31,20 +39,45 @@ export function ListingsClient() {
   const [condition, setCondition] = useState<(typeof conditions)[number]>("good");
   const [description, setDescription] = useState("");
 
+  const currentPhotoUrl = (editing && tools?.find((tool) => tool._id === editing)?.image?.url) || null;
+
+  function resetForm() {
+    setEditing(null);
+    setName("");
+    setDescription("");
+    setPhoto(null);
+    setRemoveCurrent(false);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (saving) return;
     setMessage(null);
     try {
+      setSaving("Saving…");
+      let toolId: Id<"tools">;
       if (editing) {
         await update({ toolId: editing, name, category, condition, description });
+        toolId = editing;
       } else {
-        await create({ name, category, condition, description });
+        toolId = await create({ name, category, condition, description });
       }
-      setEditing(null);
-      setName("");
-      setDescription("");
+      // Create and edit share one photo path: upload after the listing exists.
+      if (photo) {
+        setSaving("Uploading photo…");
+        const result = await uploadPhoto(toolId, photo.blob, { generateUploadUrl, setToolImage });
+        if (!result.ok) {
+          setMessage(`The listing was saved, but the photo was not: ${result.reason}`);
+          return;
+        }
+      } else if (editing && removeCurrent) {
+        await removeToolImage({ toolId });
+      }
+      resetForm();
     } catch (error) {
       setMessage(friendlyError(error));
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -86,8 +119,16 @@ export function ListingsClient() {
               Description
               <textarea className={`${fieldClass} min-h-24 py-2`} maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} />
             </label>
-            <Button variant="primary" type="submit" className="sm:col-span-2 sm:w-fit">
-              {editing ? "Save changes" : "List this tool"}
+            <PhotoPicker
+              value={photo}
+              onChange={setPhoto}
+              currentUrl={currentPhotoUrl}
+              removeCurrent={removeCurrent}
+              onRemoveCurrentChange={setRemoveCurrent}
+              disabled={saving !== null}
+            />
+            <Button variant="primary" type="submit" className="sm:col-span-2 sm:w-fit" disabled={saving !== null}>
+              {saving ?? (editing ? "Save changes" : "List this tool")}
             </Button>
           </form>
         </CardContent>
@@ -96,13 +137,15 @@ export function ListingsClient() {
       {tools?.length === 0 ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tools?.map((tool) => (
-          <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition} status={tool.active ? "active" : "removed"}>
+          <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition} image={tool.image} status={tool.active ? "active" : "removed"}>
             <div className="mt-auto flex flex-wrap items-start gap-3">
               <ActionButton
                 label="Edit"
                 verdict={tool.actions.edit}
                 onClick={() => {
                   setEditing(tool._id);
+                  setPhoto(null);
+                  setRemoveCurrent(false);
                   setName(tool.name);
                   setCategory(tool.category);
                   setCondition(tool.condition);

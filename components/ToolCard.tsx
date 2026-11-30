@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "./StatusBadge";
+import { ToolPhoto, type ToolImage } from "./ToolPhoto";
 
 const categoryLabels: Record<string, string> = {
   power_tools: "Power tools",
@@ -45,6 +46,7 @@ export function ToolCard({
   from,
   until,
   status,
+  image,
   children,
 }: {
   name: string;
@@ -58,11 +60,13 @@ export function ToolCard({
   until?: string;
   /** Badge to show when the card is not about availability (My listings). */
   status?: string;
+  image?: ToolImage | null;
   children?: ReactNode;
 }) {
   const badge = status ?? (available === undefined ? null : available ? "available" : phase === "out" || phase === undefined ? "out" : phase);
   return (
     <Card>
+      <ToolPhoto image={image} alt={name} />
       <CardHeader>
         <div className="min-w-0">
           <CardTitle>{name}</CardTitle>
