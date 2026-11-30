@@ -4,7 +4,7 @@
 
 Every Convex to n8n call and every n8n to Convex call is `POST` with HMAC-SHA256 over the raw body. The receiver reads the body once, checks `X-Signature`, verifies with `crypto.subtle.verify`, parses JSON, checks a strict Zod schema, then checks the 300 second window. A bad caller gets 401 or 400 and does not throw.
 
-`requestId` is deterministic. The first call stores its response in `requestReceipts`. A repeat within 10 minutes returns that response and does not repeat the side effect. A cron deletes receipts older than 10 minutes, draining the table page by page.
+`requestId` is deterministic. For `claim`, `ack` and `finish` the first call stores its response in `requestReceipts`; a repeat within 10 minutes returns that response and does not repeat the side effect. Those responses hold only statuses and counts, no personal data. `due` stores no receipt: it is a read whose only writes are keyed and idempotent, so a repeat recomputes the same page, and its response, which carries borrower email addresses for the send step, is never kept. A cron deletes receipts older than 10 minutes, draining the table page by page.
 
 ## Secrets
 
