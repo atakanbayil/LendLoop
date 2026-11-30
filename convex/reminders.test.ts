@@ -9,7 +9,6 @@ import wf2 from "../n8n/wf2-overdue.json";
 
 afterEach(() => {
   vi.useRealTimers();
-  delete process.env.NOTIFIER_IDEMPOTENT;
 });
 
 const drill = {
@@ -181,27 +180,6 @@ describe("reminders", () => {
       ts: Date.now(),
     });
     expect(reclaimed.body).toEqual({ claimed: true, status: "claimed" });
-
-    const strict = await overdueLoan();
-    const strictDue = await listDue(strict.t, "due-5", "run-5");
-    const strictKey = strictDue.body.items[0].reminderKey;
-    await strict.t.mutation(internal.reminders.claim, {
-      requestId: "claim-5",
-      runId: "run-5",
-      reminderKey: strictKey,
-      loanId: strict.loanId,
-      ts: Date.now(),
-    });
-    vi.setSystemTime(new Date("2026-12-06T00:50:00+03:00"));
-    process.env.NOTIFIER_IDEMPOTENT = "false";
-    const uncertain = await strict.t.mutation(internal.reminders.claim, {
-      requestId: "claim-5b",
-      runId: "run-5b",
-      reminderKey: strictKey,
-      loanId: strict.loanId,
-      ts: Date.now(),
-    });
-    expect(uncertain.body).toEqual({ claimed: false, status: "uncertain" });
   });
 
   test("T-INT-11 a returned loan is not due at claim", async () => {

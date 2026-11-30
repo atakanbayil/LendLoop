@@ -14,7 +14,6 @@ import { seedUser, setup } from "./test.helpers";
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  process.env.NOTIFIER_IDEMPOTENT = "true";
 });
 
 const AUTOMATION = ["reminders.ts", "outbox.ts", "receipts.ts", "mockInbox.ts"];
@@ -135,7 +134,6 @@ const SCENARIOS: Record<string, Scenario> = {
     await t.mutation(internal.reminders.claim, { requestId: "c2", runId: "run-2", reminderKey: key, loanId: overdue, ts: Date.now() });
     vi.advanceTimersByTime(16 * 60 * 1000);
     await t.mutation(internal.reminders.claim, { requestId: "c3", runId: "run-3", reminderKey: key, loanId: overdue, ts: Date.now() });
-    process.env.NOTIFIER_IDEMPOTENT = "false";
     vi.advanceTimersByTime(16 * 60 * 1000);
     await t.mutation(internal.reminders.claim, { requestId: "c4", runId: "run-4", reminderKey: key, loanId: overdue, ts: Date.now() });
   },

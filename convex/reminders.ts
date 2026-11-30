@@ -19,10 +19,6 @@ function keyDate(key: string): string | null {
   return match?.[1] ?? null;
 }
 
-function notifierIsIdempotent(): boolean {
-  return process.env.NOTIFIER_IDEMPOTENT !== "false";
-}
-
 export const due = internalMutation({
   args: {
     requestId: v.string(),
@@ -186,14 +182,10 @@ export const claim = internalMutation({
       if (row.status === "claimed" && !leaseExpired) {
         return httpResult(200, { claimed: false, status: "claimed" });
       }
+      // The notifier honours Idempotency-Key (Resend and the mock inbox do), so a
+      // reminder whose lease ran out without an ack is safe to send again (ADR-07).
       if ((row.status === "claimed" && leaseExpired) || row.status === "uncertain") {
-        if (notifierIsIdempotent()) return await claimRow();
-        await ctx.db.patch(row._id, {
-          status: "uncertain",
-          detail: "lease expired without an idempotent notifier",
-          updatedAt: now,
-        });
-        return httpResult(200, { claimed: false, status: "uncertain" });
+        return await claimRow();
       }
       return httpResult(200, { claimed: false, status: row.status });
     });

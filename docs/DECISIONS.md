@@ -1,5 +1,14 @@
 # Decisions
 
+## Key decisions
+
+1. **One open loan per tool.** Approval is refused while the tool has any approved, unreturned loan, and two concurrent approvals conflict. → [ADR-14](#adr-14-one-open-loan-per-tool)
+2. **One policy, two consumers.** Every rule is a pure verdict in `convex/lib/policy.ts`; mutations enforce it and the UI shows the same reason and next step. → [ADR-02](#adr-02-wrappers-on-every-public-function), [ADR-20](#adr-20-one-refusal-shape)
+3. **Notifications through a transactional outbox.** A status change and its event commit together; Convex retries the call to n8n. → [ADR-05](#adr-05-transactional-outbox)
+4. **Reminders: claim, send, ack.** A 15-minute lease and one key per loan per day: no reminder twice, and a crash re-sends safely. → [ADR-07](#adr-07-wf2-claim-send-ack)
+5. **Convex owns time; phases are derived.** One time zone decides "today"; reserved, out and overdue are computed, never stored. → [ADR-08](#adr-08-convex-owns-time), [ADR-16](#adr-16-availability-is-derived-never-stored), [ADR-19](#adr-19-dates-are-calendar-days-in-one-module-crons-ignore-the-utc-hour)
+6. **Send and show only what is needed.** Four public fields, no names to n8n, no emails kept in receipts. → [ADR-12](#adr-12-data-minimisation)
+
 Architecture decision records. Each has a status: **Accepted**, or **Superseded by ADR-NN** when a later record replaced it; a superseded record keeps its original text so the history stays readable. ADR-01 to ADR-13 keep the order of the earlier, untitled decision list. From ADR-14 on, each record says when it was written and whether it records an earlier decision retrospectively. Code, tests and these docs cite records as `ADR-NN`, invariants as `INV-NN` ([INVARIANTS.md](INVARIANTS.md)) and test cases by their test titles; `scripts/docs-ids.test.ts` fails when a cited id has no heading here.
 
 ## ADR-01 Convex is the only store
@@ -56,7 +65,7 @@ Consequences: a Convex action waits a few seconds per event. No template names t
 Status: Accepted
 
 Context: The daily reminder run must never send two reminders for one loan on one day, even when n8n crashes mid-run.
-Decision: WF2 pages through `due`, claims each item (a 15-minute lease), sends, and acks. Request ids are `{runId}:due:{page}`, `{runId}:claim:{loanId}`, `{runId}:ack:{loanId}` and `{runId}:finish`; a repeated id returns the stored response, except for `due`, which recomputes its page so that borrower emails are never stored in a receipt (amended on 2026-11-30, senior review). An expired lease is reclaimed only when `NOTIFIER_IDEMPOTENT` is not `false`; otherwise it becomes `uncertain`.
+Decision: WF2 pages through `due`, claims each item (a 15-minute lease), sends, and acks. Request ids are `{runId}:due:{page}`, `{runId}:claim:{loanId}`, `{runId}:ack:{loanId}` and `{runId}:finish`; a repeated id returns the stored response, except for `due`, which recomputes its page so that borrower emails are never stored in a receipt (amended on 2026-11-30, senior review). An expired lease is reclaimed: the notifier must honour `Idempotency-Key` (Resend and the mock inbox do), which makes sending again after a crash harmless. Amended on 2026-11-30 (senior review): the `NOTIFIER_IDEMPOTENT=false` mode for a notifier without idempotency keys was removed; nothing used it.
 Consequences: the reminder body depends only on fields fixed on the loan (tool name, end date), so every send under one `rem:{loanId}:{day}` key carries the same payload. The Send node retries any error three times, 2 s apart; it does not tell a 409 from other errors. Per Resend's documentation, a repeated key with a different body (the borrower changed their email the same day) is refused with `409 invalid_idempotent_request`; the tests do not exercise this, because the mock inbox answers a repeated key with the first message whatever the body. Either way the ack marks the reminder failed and the run ends in Stop And Error, which WF0 reports; the next day's reminder has a new key.
 
 ## ADR-08 Convex owns time

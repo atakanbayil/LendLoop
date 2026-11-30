@@ -16,7 +16,6 @@ export function setup() {
   process.env.HMAC_SECRET_IN = "test-secret-in";
   process.env.HMAC_SECRET_OUT = "test-secret-out";
   process.env.HMAC_SECRET_IN_PREVIOUS = "test-secret-in-prev";
-  process.env.NOTIFIER_IDEMPOTENT = "true";
   process.env.N8N_WF1_URL = "https://n8n.example.test/webhook/lendloop-events";
   process.env.ALLOW_TEST_HELPERS = "true";
   process.env.MOCK_INBOX_TOKEN = "test-mock-token";

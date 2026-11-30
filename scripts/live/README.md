@@ -1,6 +1,6 @@
 # Live tests
 
-These eight cases need a published n8n and a Convex deployment, so they are run by hand, after the README Quick start, with the notifier in mock mode. Everything else is in `npm test`: the Convex functions (convex-test), the n8n workflow graphs and expressions, the WF1 signature check the n8n Code node runs (`scripts/wf1-verify.mjs`), the setup scripts, the README and env-example checks, and the client error helper. Where a live case has a unit counterpart, its title ends in `-unit` (for example `T-INT-2-unit` in `convex/outbox.test.ts`).
+These eight cases need a published n8n and a Convex deployment, so they are run by hand, after the README Quick start, with the notifier in mock mode. Everything else is in `npm test`: the Convex functions (convex-test), the n8n workflow graphs and expressions, the WF1 signature check the n8n Verify node runs (the node's own code, and `scripts/wf1-verify.mjs`, a copy a test keeps identical to it), the setup scripts, the README and env-example checks, and the client error helper. Where a live case has a unit counterpart, its title ends in `-unit` (for example `T-INT-2-unit` in `convex/outbox.test.ts`).
 
 `scripts/sign.mjs` signs a body for `curl` (`HMAC_SECRET=… node scripts/sign.mjs body.json`); pass the secret from the Convex env in the shell only, never on a saved command line. No script runs a whole case end to end. Count messages in the `mockInbox` table.
 

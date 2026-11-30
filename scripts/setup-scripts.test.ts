@@ -51,12 +51,12 @@ describe("scripts/n8n-env.mjs", () => {
 describe("scripts/convex-secrets.mjs", () => {
   test("sets only the missing names and never overwrites without --rotate", () => {
     const set = plan(new Set(["HMAC_SECRET_OUT", "APP_TIMEZONE"]), false);
-    expect(Object.keys(set).sort()).toEqual(["HMAC_SECRET_IN", "MOCK_INBOX_TOKEN", "NOTIFIER_IDEMPOTENT"]);
+    expect(Object.keys(set).sort()).toEqual(["HMAC_SECRET_IN", "MOCK_INBOX_TOKEN"]);
     expect(set.HMAC_SECRET_IN).toMatch(/^[0-9a-f]{64}$/);
   });
 
   test("--rotate renews every secret and keeps the old inbound one valid", () => {
-    const set = plan(new Set([...SECRETS, "APP_TIMEZONE", "NOTIFIER_IDEMPOTENT"]), true, "old-in");
+    const set = plan(new Set([...SECRETS, "APP_TIMEZONE"]), true, "old-in");
     expect(Object.keys(set).sort()).toEqual([...SECRETS, "HMAC_SECRET_IN_PREVIOUS"].sort());
     expect(set.HMAC_SECRET_IN_PREVIOUS).toBe("old-in");
   });

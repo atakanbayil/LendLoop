@@ -2,6 +2,15 @@
 
 LendLoop is a neighbourhood tool library. People list tools, request them for a date range, and get an email when a request changes. Convex stores the loans and the rules. n8n sends the mail and the daily overdue reminders. Clerk signs people in.
 
+## Start here
+
+Ten minutes, in this order:
+
+1. [Key decisions](docs/DECISIONS.md#key-decisions): six lines, each linked to its record.
+2. [`convex/lib/policy.ts`](convex/lib/policy.ts): every rule as a pure verdict, used by both the mutations and the UI.
+3. [Invariants](docs/INVARIANTS.md): what must always hold, the code that enforces it and the test that proves it.
+4. [`convex/invariants.test.ts`](convex/invariants.test.ts) and [`convex/replay.test.ts`](convex/replay.test.ts): the behavioural tests; `npm ci && npm test` runs the whole suite in seconds.
+
 ```mermaid
 flowchart LR
   browser[Next.js] --> convex[Convex]
@@ -21,7 +30,7 @@ Each step only asks for values that an earlier step produced.
 1. **Install**: `npm ci`.
 2. **Clerk**: create an application in the Clerk dashboard and turn on the Convex integration. Put the publishable key and the secret key in `.env.local` (names in `.env.example`) and note the Frontend API URL, `https://<instance>.clerk.accounts.dev`.
 3. **Convex**: `npx convex dev` and log in, or `CONVEX_AGENT_MODE=anonymous npx convex dev` for a local deployment with no Convex account (the CLI downloads and starts a local backend on port 3210). It writes `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` to `.env.local`. Its first push stops until Convex knows the Clerk issuer, which `convex/auth.config.ts` reads: in a second terminal run `npx convex env set CLERK_JWT_ISSUER_DOMAIN <the URL from step 2>` and the push goes through. Leave it running.
-4. **Shared secrets**: `node scripts/convex-secrets.mjs` generates `HMAC_SECRET_OUT`, `HMAC_SECRET_IN` and `MOCK_INBOX_TOKEN` in the Convex environment, and sets `NOTIFIER_IDEMPOTENT=true` and `APP_TIMEZONE=Europe/Istanbul` when they are missing. It never prints a secret.
+4. **Shared secrets**: `node scripts/convex-secrets.mjs` generates `HMAC_SECRET_OUT`, `HMAC_SECRET_IN` and `MOCK_INBOX_TOKEN` in the Convex environment, and sets `APP_TIMEZONE=Europe/Istanbul` when it is missing. It never prints a secret.
 5. **n8n and the tunnel**: `node scripts/n8n-env.mjs --local` writes `n8n/.env` with a new encryption key. Start both containers with `docker compose -f n8n/docker-compose.yml up -d`. Once the tunnel has printed its URL, `node scripts/n8n-env.mjs --tunnel` puts that host in `n8n/.env` (the key is kept) and prints the WF1 URL. Apply it with `docker compose -f n8n/docker-compose.yml up -d --force-recreate n8n`.
 6. **Point Convex at WF1**: `npx convex env set N8N_WF1_URL https://<tunnel host>/webhook/lendloop-events`, the URL step 5 printed.
 7. **n8n account and workflows**: open http://localhost:5678 and create the owner account. Then `node scripts/n8n-import.mjs` creates the three credentials from the Convex values and imports WF0, WF1 and WF2. In the n8n UI, choose **LendLoop error handler** as the error workflow of WF1 and WF2, fill each Config node (`convexSite` is `https://<deployment>.convex.site`; the notifier URL is `<convexSite>/mock-inbox`), and publish all three.
@@ -38,7 +47,18 @@ Open the public page and confirm it shows names, categories and photos only, wit
 
 ## Trade-offs
 
-WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 pages through the overdue loans 100 at a time, up to 30 pages (3,000 reminders) in one run, and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so rerun Quick start steps 5 and 6.
+WF1 answers after the email is sent, so a Convex action waits a few seconds. The notifier must honour `Idempotency-Key` (Resend and the mock inbox do); retries and re-claims rely on it. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 pages through the overdue loans 100 at a time, up to 30 pages (3,000 reminders) in one run, and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so rerun Quick start steps 5 and 6.
+
+## Beyond the brief
+
+Added although the assignment does not ask for them, each kept small:
+
+- **Tool photos**: a listing without a picture felt unfinished. Owner only, JPEG/PNG/WebP up to 5 MB checked by its bytes and declared type, re-encoded in the browser, deleted when no listing uses it ([ADR-13](docs/DECISIONS.md#adr-13-tool-photos-live-in-convex-file-storage), [ADR-23](docs/DECISIONS.md#adr-23-photo-bytes-are-checked-in-an-action)).
+- **CI**: proves the setup works beyond the author's machine. One workflow, pinned actions, read-only token.
+- **Secret scanning of files and history**: the brief keeps secrets out of code; `npm run scan:secrets` and `scan:secrets:history` check it, in CI too.
+- **Seed script**: a populated app in one command. Dev deployments only, behind `ALLOW_TEST_HELPERS`, which is switched off again right after.
+- **Pagination with a server cap**: lists stay complete past a few hundred rows. 100 rows a page at most; the client loads on by itself for at most 10 pages ([ADR-24](docs/DECISIONS.md#adr-24-a-filtered-page-is-followed-on-the-client)).
+- **Decision records, an invariants page and a drift test**: decisions and their proofs can be reviewed; the test only checks that every cited id resolves.
 
 ## Security and data minimisation
 
