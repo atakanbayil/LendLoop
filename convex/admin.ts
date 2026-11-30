@@ -1,6 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { cancelReservations, declineOpenRequests } from "./loans";
+import { dropPhoto } from "./lib/photos";
 import { canRemoveTool } from "./lib/policy";
 import { requireToday } from "./lib/today";
 import { adminMutation, adminQuery, fail } from "./lib/functions";
@@ -53,6 +54,7 @@ export const removeListing = adminMutation({
     const verdict = canRemoveTool({ actor: { id: ctx.user._id, role: ctx.user.role }, tool });
     if (!verdict.ok) fail(verdict.code, verdict.reason);
     await ctx.db.patch(tool._id, { active: false, removedBy: reason });
+    await dropPhoto(ctx, tool);
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
     await cancelReservations(ctx, tool._id, ctx.user._id);
   },

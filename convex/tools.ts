@@ -1,13 +1,14 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { declineOpenRequests } from "./loans";
 import { availabilityOf } from "./lib/availability";
+import { attachPhoto, dropPhoto, photoOf, purgeOrphans } from "./lib/photos";
 import { appToday } from "./lib/dates";
 import { canDeleteTool, canEditTool, canRemoveTool, canRequestTool, type Actor } from "./lib/policy";
 import { requireToday } from "./lib/today";
 import { fail, userMutation, userQuery } from "./lib/functions";
-import { category, condition } from "./lib/validators";
+import { category, condition, imageCredit } from "./lib/validators";
 
 function cleanName(name: string): string {
   const trimmed = name.trim();
@@ -73,6 +74,7 @@ export const list = userQuery({
         category: tool.category,
         condition: tool.condition,
         description: tool.description,
+        image: await photoOf(ctx, tool),
         ownerName: owner?.name ?? "Member",
         trustedLender: owner?.trustedLender ?? false,
         ...availability,
@@ -103,6 +105,7 @@ export const mine = userQuery({
       const approved = tool.active ? await approvedLoansOf(ctx, tool._id) : [];
       rows.push({
         ...tool,
+        image: await photoOf(ctx, tool),
         actions: {
           edit: canEditTool({ actor: actorOf(ctx.user), tool }),
           remove: canDeleteTool({ actor: actorOf(ctx.user), tool, approvedLoans: approved, today }),
@@ -169,6 +172,68 @@ export const remove = userMutation({
     });
     if (!verdict.ok) fail(verdict.code, verdict.reason);
     await ctx.db.patch(tool._id, { active: false });
+    await dropPhoto(ctx, tool);
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
   },
+});
+
+// ---- Photos (Convex file storage) ------------------------------------------
+// Who may change a photo is the same question as who may edit the listing
+// (canEditTool): the owner, while the listing is active. Nobody else, admins
+// included. File rules and lifecycle live in lib/photos.ts.
+
+async function photoTool(ctx: MutationCtx & { user: Doc<"users"> }, toolId: Id<"tools">) {
+  const tool = await ctx.db.get(toolId);
+  if (!tool) fail("NOT_FOUND");
+  const verdict = canEditTool({ actor: actorOf(ctx.user), tool });
+  if (!verdict.ok) fail(verdict.code, verdict.reason);
+  return tool;
+}
+
+/** Step 1 of an upload: a short-lived URL the browser POSTs the file to. */
+export const generateUploadUrl = userMutation({
+  args: { toolId: v.id("tools") },
+  handler: async (ctx, args) => {
+    await photoTool(ctx, args.toolId);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Step 2: attach the uploaded file. A refused file is deleted and reported as a verdict. */
+export const setToolImage = userMutation({
+  args: { toolId: v.id("tools"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const tool = await photoTool(ctx, args.toolId);
+    return await attachPhoto(ctx, tool, args.storageId);
+  },
+});
+
+export const removeToolImage = userMutation({
+  args: { toolId: v.id("tools") },
+  handler: async (ctx, args) => {
+    const tool = await photoTool(ctx, args.toolId);
+    await dropPhoto(ctx, tool);
+  },
+});
+
+/** Seed only: an upload URL without a user (run with the deployment's admin key). */
+export const seedUploadUrl = internalMutation({
+  args: {},
+  handler: async (ctx) => await ctx.storage.generateUploadUrl(),
+});
+
+/** Seed only: attach a Wikimedia Commons photo with its credit, under the same file rules. */
+export const setImage = internalMutation({
+  args: { toolId: v.id("tools"), storageId: v.id("_storage"), credit: imageCredit },
+  handler: async (ctx, args) => {
+    const tool = await ctx.db.get(args.toolId);
+    if (!tool) fail("NOT_FOUND");
+    return await attachPhoto(ctx, tool, args.storageId, args.credit);
+  },
+});
+
+/** Daily: delete uploads no tool points at once they are older than 24 hours. */
+export const purgeOrphanImages = internalMutation({
+  args: {},
+  handler: async (ctx) => await purgeOrphans(ctx, Date.now()),
 });

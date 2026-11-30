@@ -34,3 +34,10 @@ export const eventType = v.union(
 );
 
 export const role = v.union(v.literal("user"), v.literal("admin"));
+
+/** Attribution for a seed photo (Wikimedia Commons). User uploads have none. */
+export const imageCredit = v.object({
+  author: v.string(),
+  license: v.string(),
+  source: v.string(),
+});

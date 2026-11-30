@@ -15,4 +15,7 @@ crons.interval(
 
 crons.interval("purgeReceipts", { minutes: 10 }, internal.receipts.purge, {});
 
+// 00:15 Europe/Istanbul: delete photo uploads no tool points at (older than 24 h).
+crons.cron("purgeOrphanImages", "15 21 * * *", internal.tools.purgeOrphanImages, {});
+
 export default crons;

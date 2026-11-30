@@ -5,6 +5,7 @@ import {
   condition,
   eventType,
   loanStatus,
+  imageCredit,
   role,
 } from "./lib/validators";
 
@@ -36,10 +37,13 @@ export default defineSchema({
     description: v.string(),
     active: v.boolean(),
     removedBy: v.optional(v.string()),
+    imageId: v.optional(v.id("_storage")),
+    imageCredit: v.optional(imageCredit),
     createdAt: v.number(),
   })
     .index("byOwner", ["ownerId"])
-    .index("byActiveCategory", ["active", "category"]),
+    .index("byActiveCategory", ["active", "category"])
+    .index("byImage", ["imageId"]),
 
   loans: defineTable({
     toolId: v.id("tools"),

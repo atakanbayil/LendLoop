@@ -23,7 +23,8 @@ describe("public and access", () => {
     await owner.mutation(api.tools.create, drill);
     const rows = await t.query(api.public.listAvailableTools, { today: appToday() });
     expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "name"]);
+    // The photo is the only addition; it carries no owner data.
+    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
   });
 
   test("T-PUB-2 hides a tool on loan today and a removed tool", async () => {

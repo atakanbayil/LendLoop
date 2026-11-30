@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { availabilityOf } from "./lib/availability";
+import { photoOf } from "./lib/photos";
 import { appTimeZone } from "./lib/dates";
 import { publicQuery } from "./lib/functions";
 import { requireToday } from "./lib/today";
@@ -27,7 +28,8 @@ export const listAvailableTools = publicQuery({
     for (const tool of tools) {
       const { available } = await availabilityOf(ctx, tool, today);
       if (available) {
-        rows.push({ _id: tool._id, name: tool.name, category: tool.category });
+        // The photo (and a seed photo credit) is the only addition; no owner data (T-1).
+        rows.push({ _id: tool._id, name: tool.name, category: tool.category, image: await photoOf(ctx, tool) });
       }
     }
     return rows;
