@@ -40,20 +40,22 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto | { error:
   return { blob, previewUrl: URL.createObjectURL(blob) };
 }
 
-type Verdict = { ok: true } | { ok: false; code: string; reason: string };
-
-/** The one upload path, used after creating a tool and when editing one. */
+/**
+ * The one upload path, used after creating a tool and when editing one.
+ * Throws when the upload or the server's check fails; the server deletes a
+ * refused file itself.
+ */
 export async function uploadPhoto(
   toolId: Id<"tools">,
   blob: Blob,
   calls: {
     generateUploadUrl: (args: { toolId: Id<"tools"> }) => Promise<string>;
-    setToolImage: (args: { toolId: Id<"tools">; storageId: Id<"_storage"> }) => Promise<Verdict>;
+    setToolImage: (args: { toolId: Id<"tools">; storageId: Id<"_storage"> }) => Promise<null>;
   },
-): Promise<Verdict> {
+): Promise<void> {
   const url = await calls.generateUploadUrl({ toolId });
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
-  if (!response.ok) return { ok: false, code: "UPLOAD", reason: "The upload failed. Try again." };
+  if (!response.ok) throw new Error("The upload failed. Try again.");
   const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
-  return await calls.setToolImage({ toolId, storageId });
+  await calls.setToolImage({ toolId, storageId });
 }

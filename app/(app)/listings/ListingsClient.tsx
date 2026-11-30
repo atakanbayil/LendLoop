@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useAction, useMutation, usePaginatedQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -28,7 +28,7 @@ export function ListingsClient() {
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
   const generateUploadUrl = useMutation(api.tools.generateUploadUrl);
-  const setToolImage = useMutation(api.tools.setToolImage);
+  const setToolImage = useAction(api.tools.setToolImage);
   const removeToolImage = useMutation(api.tools.removeToolImage);
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [removeCurrent, setRemoveCurrent] = useState(false);
@@ -66,9 +66,10 @@ export function ListingsClient() {
       // Create and edit share one photo path: upload after the listing exists.
       if (photo) {
         setSaving("Uploading photo…");
-        const result = await uploadPhoto(toolId, photo.blob, { generateUploadUrl, setToolImage });
-        if (!result.ok) {
-          setMessage(`The listing was saved, but the photo was not: ${result.reason}`);
+        try {
+          await uploadPhoto(toolId, photo.blob, { generateUploadUrl, setToolImage });
+        } catch (error) {
+          setMessage(`The listing was saved, but the photo was not: ${friendlyError(error)}`);
           return;
         }
       } else if (editing && removeCurrent) {

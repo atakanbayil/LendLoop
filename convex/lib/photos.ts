@@ -1,14 +1,14 @@
 // Tool photos in Convex file storage. One rule set for user uploads and the seed:
-// JPEG, PNG or WebP, at most 5 MB, never another tool's file, and a file that
-// stops being a tool's photo is deleted.
+// JPEG, PNG or WebP as proven by the file's first bytes, at most 5 MB, never
+// another tool's file, and a file that stops being a tool's photo is deleted.
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { fail } from "./functions";
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 export type Credit = { author: string; license: string; source: string };
-export type PhotoResult = { ok: true } | { ok: false; code: "INVALID_INPUT"; reason: string };
 
 /** What list queries return for a tool's photo. */
 export async function photoOf(ctx: QueryCtx, tool: Doc<"tools">) {
@@ -25,37 +25,54 @@ async function holderOf(ctx: QueryCtx, storageId: Id<"_storage">) {
 }
 
 /**
- * Attaches an uploaded file to a tool, replacing (and deleting) the old photo.
- * Returns a verdict instead of throwing so a refused file's deletion commits.
- * The caller has already checked who may change this tool.
+ * The image type a file's first bytes prove, or null. The type the browser
+ * declared on upload is never trusted (OWASP File Upload Cheat Sheet).
+ * JPEG: FF D8 FF. PNG: 89 50 4E 47 0D 0A 1A 0A. WebP: "RIFF" ???? "WEBP".
+ */
+export function sniffImageType(head: Uint8Array): (typeof PHOTO_TYPES)[number] | null {
+  const starts = (offset: number, bytes: number[]) => bytes.every((byte, i) => head[offset + i] === byte);
+  if (starts(0, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (starts(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (starts(0, [0x52, 0x49, 0x46, 0x46]) && starts(8, [0x57, 0x45, 0x42, 0x50])) return "image/webp";
+  return null;
+}
+
+/** Bytes sniffImageType needs. */
+export const SNIFF_BYTES = 12;
+
+/** The file's size, or null when it does not exist. */
+export async function uploadSize(ctx: QueryCtx, storageId: Id<"_storage">) {
+  return (await ctx.db.system.get("_storage", storageId))?.size ?? null;
+}
+
+/** Deletes a refused upload, unless a listing holds it: another tool's file is never deleted. */
+export async function discardUpload(ctx: MutationCtx, storageId: Id<"_storage">) {
+  if (await holderOf(ctx, storageId)) return;
+  if (await ctx.db.system.get("_storage", storageId)) await ctx.storage.delete(storageId);
+}
+
+/**
+ * Attaches a checked upload to a tool, replacing (and deleting) the old photo.
+ * Runs in the mutation after the action read the bytes; refusals throw and
+ * delete nothing. The caller has already re-checked who may change this tool.
  */
 export async function attachPhoto(
   ctx: MutationCtx,
   tool: Doc<"tools">,
   storageId: Id<"_storage">,
   credit?: Credit,
-): Promise<PhotoResult> {
+): Promise<void> {
   const holder = await holderOf(ctx, storageId);
   if (holder && holder._id !== tool._id) {
     // Someone else's photo: refuse and never delete it.
-    return { ok: false, code: "INVALID_INPUT", reason: "That file belongs to another listing." };
+    fail("INVALID_INPUT", "That file belongs to another listing.");
   }
-  const meta = await ctx.db.system.get("_storage", storageId);
-  if (!meta) return { ok: false, code: "INVALID_INPUT", reason: "The upload was not found. Try again." };
-  const type = meta.contentType ?? "";
-  const reason = !(PHOTO_TYPES as readonly string[]).includes(type)
-    ? "Use a JPEG, PNG or WebP photo."
-    : meta.size > MAX_PHOTO_BYTES
-      ? "The photo must be 5 MB or smaller."
-      : null;
-  if (reason) {
-    if (!holder) await ctx.storage.delete(storageId);
-    return { ok: false, code: "INVALID_INPUT", reason };
-  }
+  const size = await uploadSize(ctx, storageId);
+  if (size === null) fail("INVALID_INPUT", "The upload was not found. Try again.");
+  if (size > MAX_PHOTO_BYTES) fail("INVALID_INPUT", "The photo must be 5 MB or smaller.");
   const previous = tool.imageId;
   await ctx.db.patch(tool._id, { imageId: storageId, imageCredit: credit });
   if (previous && previous !== storageId) await ctx.storage.delete(previous);
-  return { ok: true };
 }
 
 /** Removes a tool's photo and deletes the file. */

@@ -1,11 +1,13 @@
 import { ConvexError } from "convex/values";
 import {
+  customAction,
   customCtx,
   customMutation,
   customQuery,
 } from "convex-helpers/server/customFunctions";
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { mutation, query, type QueryCtx } from "../_generated/server";
+import { action, mutation, query, type QueryCtx } from "../_generated/server";
 import { canAdminister } from "./policy";
 
 export type ErrorCode =
@@ -42,6 +44,15 @@ export const userQuery = customQuery(
 export const userMutation = customMutation(
   mutation,
   customCtx(async (ctx) => ({ user: await requireUser(ctx) })),
+);
+
+/**
+ * An action for a signed-in user. Actions have no database, so the user is
+ * resolved by an internal query, which runs with the caller's identity.
+ */
+export const userAction = customAction(
+  action,
+  customCtx(async (ctx): Promise<{ user: Doc<"users"> }> => ({ user: await ctx.runQuery(internal.users.current, {}) })),
 );
 
 export const adminQuery = customQuery(

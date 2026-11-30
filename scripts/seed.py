@@ -333,9 +333,9 @@ def upload_photo(tool_id: str, photo: dict) -> None:
     with urllib.request.urlopen(request, timeout=60) as response:
         storage_id = json.load(response)["storageId"]
     credit = {"author": photo["author"], "license": photo["license"], "source": photo["source"]}
-    result = convex_json("run", "tools:setImage", json.dumps({"toolId": tool_id, "storageId": storage_id, "credit": credit}))
-    if not result or not result.get("ok"):
-        raise RuntimeError(f"photo refused for {tool_id}: {result}")
+    # tools:setImage checks the file's bytes and size and throws when it refuses
+    # it; `npx convex run` then exits non-zero and convex() raises.
+    convex("run", "tools:setImage", json.dumps({"toolId": tool_id, "storageId": storage_id, "credit": credit}))
     time.sleep(1)  # be gentle with upload.wikimedia.org
 
 
