@@ -60,6 +60,13 @@ describe("README setup steps", () => {
     expect({ needs, producedBy, order: used > produced }).toEqual({ needs, producedBy, order: true });
   });
 
+  // A step may only run once the values it needs exist: the first Convex push
+  // reads CLERK_JWT_ISSUER_DOMAIN in convex/auth.config.ts (found by running the
+  // README in a clean container), so the Clerk step that yields it comes first.
+  test.each([["npx convex dev", "Clerk dashboard"]])("Quick start runs %s only after %s", (step, needs) => {
+    expect({ step, needs, order: quick.indexOf(step) > quick.indexOf(needs) && quick.indexOf(needs) >= 0 }).toEqual({ step, needs, order: true });
+  });
+
   test("installs with the lockfile", () => {
     expect(quick).toContain("`npm ci`");
     expect(quick).not.toContain("npm install");
