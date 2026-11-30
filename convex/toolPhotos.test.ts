@@ -158,6 +158,36 @@ describe("tool photos: file lifecycle", () => {
       orphanNew: await fileExists(t, orphanNew),
     }).toEqual({ attached: true, orphanOld: false, orphanNew: true });
   });
+
+  test("the sweep pages through all of _storage, past a full page of attached files", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const { t } = await world();
+    const ownerId = await t.run(async (ctx) => (await ctx.db.query("users").withIndex("byEmail", (q) => q.eq("email", "owner@example.test")).unique())!._id);
+    // 1001 attached files fill the first 1000-file page and spill into the next one.
+    const attached = await t.run(async (ctx) => {
+      const ids: Id<"_storage">[] = [];
+      for (let i = 0; i < 1001; i += 1) {
+        const imageId = await ctx.storage.store(new Blob([new Uint8Array([i % 256])], { type: "image/jpeg" }));
+        await ctx.db.insert("tools", {
+          ownerId, name: `Tool ${i}`, category: "other", condition: "good", description: "",
+          active: true, imageId, createdAt: Date.now(),
+        });
+        ids.push(imageId);
+      }
+      return ids;
+    });
+    const orphan = await store(t, "image/jpeg");
+    vi.setSystemTime(new Date("2026-12-02T11:00:00Z"));
+    await t.mutation(internal.tools.purgeOrphanImages, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const remaining = await t.run(async (ctx) => {
+      let count = 0;
+      for (const id of attached) if ((await ctx.db.system.get("_storage", id)) !== null) count += 1;
+      return count;
+    });
+    expect({ orphan: await fileExists(t, orphan), attachedLeft: remaining }).toEqual({ orphan: false, attachedLeft: 1001 });
+  });
 });
 
 describe("tool photos: what pages see", () => {
