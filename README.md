@@ -12,23 +12,25 @@ flowchart LR
 
 ## Prerequisites
 
-Node 22 or newer, Docker, and a browser. Accounts you create yourself: a Clerk development instance, a Convex deployment, and either mock mode or a Resend key. n8n needs a public HTTPS URL from the bundled cloudflared tunnel or from n8n Cloud.
+Node 24 LTS (`.nvmrc` pins the tested version), Docker, and a browser. Accounts you create yourself: a Clerk development instance, a Convex deployment, and either mock mode or a Resend key. n8n runs locally via docker compose; no hosted n8n is required. A public HTTPS URL for n8n (the bundled cloudflared tunnel) is needed only when Convex runs in the cloud, because a cloud deployment can't reach your machine. Every setup command is plain Node or Docker, so the steps are the same on macOS and Linux.
 
 ## Quick start
 
-1. `npm install` in this directory.
-2. `npx convex dev` and log in, or keep the local anonymous deployment if one is already in `.env.local`.
-3. In the Clerk dashboard, create an application and turn on the Convex integration. Copy the publishable key and secret into `.env.local` using `.env.example` as the list of names.
-4. Set the Convex environment with `npx convex env set`. Required names: `CLERK_JWT_ISSUER_DOMAIN`, `CLERK_WEBHOOK_SECRET`, `N8N_WF1_URL`, `HMAC_SECRET_OUT`, `HMAC_SECRET_IN`, `APP_TIMEZONE` (`Europe/Istanbul`), `NOTIFIER_IDEMPOTENT` (`true`). Generate the HMAC values with `openssl rand -hex 32`. Add `MOCK_INBOX_TOKEN` for mock mode and `ALLOW_TEST_HELPERS=true` only on a dev deployment.
-5. Copy `n8n/.env.example` to `n8n/.env`. Fill the public host after the tunnel prints it, and set `N8N_ENCRYPTION_KEY` with `openssl rand -hex 32`. From `n8n/`, run `docker compose up -d`.
-6. Import `n8n/wf0-error.json`, `n8n/wf1-request-notify.json`, and `n8n/wf2-overdue.json`. Create credentials named `LendLoop HMAC out`, `LendLoop HMAC in`, and `LendLoop notifier`. Point WF1 and WF2 at WF0 as their error workflow. Publish all three.
-7. In Clerk, add the webhook `https://<deployment>.convex.site/clerk-webhook` for `user.created`, `user.updated`, and `user.deleted`. Put its signing secret in `CLERK_WEBHOOK_SECRET`.
-8. Sign up, then `npx convex run users:setRole '{"email":"<your email>","role":"admin"}'`.
-9. `npm run dev` and open http://localhost:3000.
+Each step only asks for values that an earlier step produced.
+
+1. **Install**: `npm ci`.
+2. **Clerk**: create an application in the Clerk dashboard and turn on the Convex integration. Put the publishable key and the secret key in `.env.local` (names in `.env.example`) and note the Frontend API URL, `https://<instance>.clerk.accounts.dev`.
+3. **Convex**: `npx convex dev` and log in, or `CONVEX_AGENT_MODE=anonymous npx convex dev` for a local deployment with no Convex account (the CLI downloads and starts a local backend on port 3210). It writes `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` to `.env.local`. Its first push stops until Convex knows the Clerk issuer, which `convex/auth.config.ts` reads: in a second terminal run `npx convex env set CLERK_JWT_ISSUER_DOMAIN <the URL from step 2>` and the push goes through. Leave it running.
+4. **Shared secrets**: `node scripts/convex-secrets.mjs` generates `HMAC_SECRET_OUT`, `HMAC_SECRET_IN` and `MOCK_INBOX_TOKEN` in the Convex environment, and sets `NOTIFIER_IDEMPOTENT=true` and `APP_TIMEZONE=Europe/Istanbul` when they are missing. It never prints a secret.
+5. **n8n and the tunnel**: `node scripts/n8n-env.mjs --local` writes `n8n/.env` with a new encryption key. Start both containers with `docker compose -f n8n/docker-compose.yml up -d`. Once the tunnel has printed its URL, `node scripts/n8n-env.mjs --tunnel` puts that host in `n8n/.env` (the key is kept) and prints the WF1 URL. Apply it with `docker compose -f n8n/docker-compose.yml up -d --force-recreate n8n`.
+6. **Point Convex at WF1**: `npx convex env set N8N_WF1_URL https://<tunnel host>/webhook/lendloop-events`, the URL step 5 printed.
+7. **n8n account and workflows**: open http://localhost:5678 and create the owner account. Then `node scripts/n8n-import.mjs` creates the three credentials from the Convex values and imports WF0, WF1 and WF2. In the n8n UI, choose **LendLoop error handler** as the error workflow of WF1 and WF2, fill each Config node (`convexSite` is `https://<deployment>.convex.site`; the notifier URL is `<convexSite>/mock-inbox`), and publish all three.
+8. **Clerk webhook**: in Clerk, add `https://<deployment>.convex.site/clerk-webhook` for `user.created`, `user.updated` and `user.deleted`. Then `npx convex env set CLERK_WEBHOOK_SECRET <its signing secret>`.
+9. **First admin**: `npm run dev`, open http://localhost:3000 and sign up. Then `npx convex run users:setRole '{"email":"<your email>","role":"admin"}'`.
 
 ## Tests
 
-`npm test` runs the unit tests with vitest and convex-test. On a local dev deployment with `ALLOW_TEST_HELPERS=true`, `npm run seed` (Python 3.9+, standard library only) creates 10 Clerk test users and 22 tools, and uploads a Wikimedia Commons photo for each into Convex storage; sign in as `owner+clerk_test@example.com`, `borrower+…` or `admin+…` with code 424242. Turn the test helpers off again right after seeding: `npx convex env remove ALLOW_TEST_HELPERS`. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
+`npm test` runs the unit tests with vitest and convex-test; `npm run lint` and `npm run typecheck` (app and `convex/`) complete what CI runs on every push (`.github/workflows/ci.yml`, which also builds and scans for secrets). On a local dev deployment with `ALLOW_TEST_HELPERS=true`, `npm run seed` (Python 3.9+, standard library only) creates 10 Clerk test users and 22 tools, and uploads a Wikimedia Commons photo for each into Convex storage; sign in as `owner+clerk_test@example.com`, `borrower+…` or `admin+…` with code 424242. Turn the test helpers off again right after seeding: `npx convex env remove ALLOW_TEST_HELPERS`. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
 
 ## Five-minute demo
 
@@ -36,7 +38,7 @@ Open the public page and confirm it shows names, categories and photos only, wit
 
 ## Trade-offs
 
-WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 handles 100 reminders per run and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so update `N8N_WEBHOOK_URL` and `N8N_WF1_URL`.
+WF1 answers after the email is sent, so a Convex action waits a few seconds. A notifier without idempotency keys can send twice. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 pages through the overdue loans 100 at a time, up to 30 pages (3,000 reminders) in one run, and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. A quick tunnel URL changes on restart, so rerun Quick start steps 5 and 6.
 
 ## Security and data minimisation
 
@@ -51,64 +53,18 @@ Details: [Security](docs/SECURITY.md).
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Decisions](docs/DECISIONS.md)
+- [Invariants](docs/INVARIANTS.md)
 - [Security](docs/SECURITY.md)
 - [Production](docs/PRODUCTION.md)
 
 Live cases are listed in [scripts/live/README.md](scripts/live/README.md).
 
-## n8n from zero
+## Setup details
 
-1. **Local env file**
-   ```bash
-    cd n8n
-    cp .env.example .env
-    sed -i '' -e 's/^N8N_HOST=.*/N8N_HOST=localhost/' \
-      -e 's/^N8N_PROTOCOL=.*/N8N_PROTOCOL=http/' \
-      -e 's#^N8N_WEBHOOK_URL=.*#N8N_WEBHOOK_URL=http://localhost:5678/#' \
-      -e 's/^N8N_PROXY_HOPS=.*/N8N_PROXY_HOPS=0/' .env
-    sed -i '' "s/^N8N_ENCRYPTION_KEY=.*/N8N_ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
-    docker compose up -d n8n
-    curl -s http://localhost:5678/healthz
-   ```
-
-    Note: never change `N8N_ENCRYPTION_KEY` after credentials exist.
-2. **Owner account**: open http://localhost:5678 and create it.
-3. **Secrets, Convex is the source of truth** (run from the repo root):
-   ```bash
-    for n in HMAC_SECRET_OUT HMAC_SECRET_IN MOCK_INBOX_TOKEN; do
-      npx convex env set "$n" "$(openssl rand -hex 32)" >/dev/null
-    done
-    npx convex env set NOTIFIER_IDEMPOTENT true
-   ```
-4. **n8n credentials from Convex values, no secret on disk or in history**:
-   ```bash
-    OUT="$(npx convex env get HMAC_SECRET_OUT)" IN="$(npx convex env get HMAC_SECRET_IN)" TOK="$(npx convex env get MOCK_INBOX_TOKEN)" \
-    node -e '
-      const e = process.env;
-      process.stdout.write(JSON.stringify([
-        { id: "llHmacOut0000001", name: "LendLoop HMAC out", type: "crypto", data: { hmacSecret: e.OUT } },
-        { id: "llHmacIn00000001", name: "LendLoop HMAC in",  type: "crypto", data: { hmacSecret: e.IN } },
-        { id: "llNotifier000001", name: "LendLoop notifier", type: "httpHeaderAuth",
-          data: { name: "Authorization", value: "Bearer " + e.TOK } }
-      ]));' \
-    | docker compose -f n8n/docker-compose.yml exec -T -u node n8n sh -c \
-      'umask 077; cat > /tmp/creds.json && n8n import:credentials --input=/tmp/creds.json; rc=$?; rm -f /tmp/creds.json; exit $rc'
-   ```
-
-    For Resend instead of mock: replace `TOK` with the Resend API key (`re_…`) taken from a password manager, never from a file in the repo.
-5. **Verify credential field names once** (needs an n8n API key from Settings → n8n API, kept only in the shell):
-   ```bash
-    curl -s -H "X-N8N-API-KEY: $N8N_API_KEY" http://localhost:5678/api/v1/credentials/schema/crypto
-    curl -s -H "X-N8N-API-KEY: $N8N_API_KEY" http://localhost:5678/api/v1/credentials/schema/httpHeaderAuth
-   ```
-
-    `hmacSecret` (crypto) and `name`/`value` (httpHeaderAuth) are the expected field names. If the schema shows different names, update step 4 and log it in `docs/DECISIONS.md`. Then open each credential in the UI and confirm the secret field is filled.
-6. **Import workflows** (order matters):
-   ```bash
-    for f in wf0-error wf1-request-notify wf2-overdue; do
-      docker compose -f n8n/docker-compose.yml exec -T -u node n8n sh -c "cat > /tmp/$f.json && n8n import:workflow --input=/tmp/$f.json; rm -f /tmp/$f.json" < n8n/$f.json
-    done
-   ```
-7. **In the UI**: publish WF0; in WF1 and WF2 Settings choose Error workflow = LendLoop error handler; set the Config node values (Convex site URL, notifier URL `https://<deployment>.convex.site/mock-inbox`); toggle **Available in MCP** on all three; publish WF1 and WF2.
-8. **Rotation**: rerun step 3 for the secret, then step 4 (same IDs overwrite the existing credentials).
-9. **Local Convex**: with a local deployment (`npx convex dev` without a cloud project), n8n in Docker reaches Convex at `http://host.docker.internal:3211`, so use that for `convexSite` and `http://host.docker.internal:3211/mock-inbox` for the notifier URL. The workflows then only work while `npx convex dev` is running.
+- **n8n without a tunnel**: with a local Convex deployment, Convex reaches n8n on your machine. Run `node scripts/n8n-env.mjs --local` and `docker compose -f n8n/docker-compose.yml up -d n8n`, and set `N8N_WF1_URL` to `http://127.0.0.1:5678/webhook/lendloop-events`; skip the tunnel steps.
+- **Local Convex**: with a local deployment, n8n in Docker reaches Convex at `http://host.docker.internal:3211`, so use that for `convexSite` and `http://host.docker.internal:3211/mock-inbox` for the notifier URL. The workflows then only work while `npx convex dev` is running.
+- **Resend instead of the mock inbox**: `RESEND_API_KEY=re_… node scripts/n8n-import.mjs --credentials`, with the key taken from a password manager and never written to a file in the repository.
+- **Rotation**: `node scripts/convex-secrets.mjs --rotate` writes new values and keeps the old inbound secret as `HMAC_SECRET_IN_PREVIOUS`. Run `node scripts/n8n-import.mjs --credentials` (the fixed ids overwrite the old credentials), then `npx convex env remove HMAC_SECRET_IN_PREVIOUS` after 300 seconds.
+- **Credential field names**: the import expects `hmacSecret` (crypto) and `name`/`value` (httpHeaderAuth). With an n8n API key from Settings → n8n API, kept only in the shell, `curl -s -H "X-N8N-API-KEY: $N8N_API_KEY" http://localhost:5678/api/v1/credentials/schema/crypto` shows the schema. If the names differ, update `scripts/n8n-import.mjs` and record it in `docs/DECISIONS.md`.
+- **Never change `N8N_ENCRYPTION_KEY`** once credentials exist; `scripts/n8n-env.mjs` keeps an existing key.
+- **A quick tunnel URL changes on restart**: rerun step 5 and step 6.

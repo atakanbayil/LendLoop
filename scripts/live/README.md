@@ -1,8 +1,8 @@
 # Live tests
 
-These seven cases are not unit tests. `npm test` covers the Convex side only. Run the live cases against a published n8n and the Convex dev deployment, with the notifier in mock mode, after the README section "n8n from zero".
+These eight cases need a published n8n and a Convex deployment, so they are run by hand, after the README Quick start, with the notifier in mock mode. Everything else is in `npm test`: the Convex functions (convex-test), the n8n workflow graphs and expressions, the WF1 signature check the n8n Code node runs (`scripts/wf1-verify.mjs`), the setup scripts, the README and env-example checks, and the client error helper. Where a live case has a unit counterpart, its title ends in `-unit` (for example `T-INT-2-unit` in `convex/outbox.test.ts`).
 
-Sign each Convex call with `scripts/sign.mjs` and `curl`. Count messages in the `mockInbox` table. Do not put secrets in the command line history; pass `HMAC_SECRET` from the Convex env in the shell only.
+`scripts/sign.mjs` signs a body for `curl` (`HMAC_SECRET=… node scripts/sign.mjs body.json`); pass the secret from the Convex env in the shell only, never on a saved command line. No script runs a whole case end to end. Count messages in the `mockInbox` table.
 
 | ID | What to do | Pass when |
 | --- | --- | --- |
@@ -11,7 +11,6 @@ Sign each Convex call with `scripts/sign.mjs` and `curl`. Count messages in the 
 | T-LIVE-1 | `curl` an unsigned `POST /reminders/due` | HTTP 401 |
 | T-LIVE-2 | POST the WF1 webhook `/webhook/lendloop-events` with a bad `X-Signature` | HTTP 401, no `mockInbox` row, WF0 does not run |
 | T-LIVE-3 | Run the published WF2 twice on the same Istanbul day for one overdue loan | One reminder for that loan |
+| T-LIVE-4 | With 101 overdue loans, run the published WF2, then run it again | The first run pages through `due` twice and sends 101 messages, one per loan; the second sends none |
 | T-OPS-1 | Point WF2 `convexSite` at a dead host and let the 09:00 schedule run | WF0 runs; admin shows the missed-run warning after 10:30 |
 | T-UI-1 | Drive each outbox and reminder status | ActivityLine shows that status's sentence |
-
-The scripts that drive these calls are not in the repo yet.

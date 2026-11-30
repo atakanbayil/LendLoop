@@ -21,7 +21,7 @@ A mutation that changes a loan inserts an outbox row and enqueues `sendEvent` in
 
 ## WF2, overdue reminders
 
-Every day at 09:00 Europe/Istanbul, WF2 asks Convex for overdue loans, claims each one, sends with `Idempotency-Key` set to the reminder key, then acknowledges. A lease lasts 15 minutes. The hourly watchdog marks a claim `uncertain` when the lease expires without an ack.
+Every day at 09:00 Europe/Istanbul, WF2 asks Convex for overdue loans one page of 100 at a time, following `due`'s cursor until it is done (at most 30 pages a run). It claims each loan, sends with `Idempotency-Key` set to the reminder key, then acknowledges. A lease lasts 15 minutes. The hourly watchdog marks a claim `uncertain` when the lease expires without an ack.
 
 ## Loan state machine
 
@@ -29,10 +29,10 @@ Every day at 09:00 Europe/Istanbul, WF2 asks Convex for overdue loans, claims ea
 | --- | --- | --- |
 | new | requested | Borrower |
 | requested | approved | Owner, if the tool has no other approved, unreturned loan and the dates are still valid |
-| requested | declined | Owner, or the system when the listing is removed |
+| requested | declined | Owner, or a scheduled job when the listing is removed (none of them can be approved from the moment the tool is inactive) |
 | requested | cancelled | Borrower |
 | approved | cancelled | Borrower or owner, only before the start date; the system when an admin removes the listing |
-| requested | expired | Cron at 00:05, when the start date is in the past (guards already treat it as expired from midnight) |
+| requested | expired | The hourly expiry job, once the start date is in the past (guards and labels already treat it as expired from local midnight) |
 | approved | returned | Owner, on or after the start date |
 
-Dates are `YYYY-MM-DD` strings. The phases `reserved`, `out`, and `overdue` are not stored: `convex/lib/policy.ts` derives them from an `approved` loan's dates and today in `APP_TIMEZONE`. A loan is overdue when `endDate` is before today. Queries take `today` as an argument; the server accepts it within one day of its own date.
+Dates are `YYYY-MM-DD` calendar days, handled only by `convex/lib/dates.ts`; a loan is the closed range `[startDate, endDate]` of at most 30 days (ADR-19). The phases `reserved`, `out`, and `overdue` are not stored: `convex/lib/policy.ts` derives them from an `approved` loan's dates and today in `APP_TIMEZONE`. A loan is overdue when `endDate` is before today. Queries take `today` as an argument; the server accepts it within one day of its own date.

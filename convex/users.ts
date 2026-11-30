@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
-import { internalMutation } from "./_generated/server";
-import { fail, publicQuery } from "./lib/functions";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { fail, publicQuery, requireUser } from "./lib/functions";
 import { role } from "./lib/validators";
 
 type ClerkEmail = { id?: string; email_address?: string };
@@ -38,6 +38,12 @@ async function userByExternalId(ctx: MutationCtx, externalId: string) {
     .withIndex("byExternalId", (q) => q.eq("externalId", externalId))
     .unique();
 }
+
+/** The caller's user row, for userAction (functions.ts). Same checks as requireUser. */
+export const current = internalQuery({
+  args: {},
+  handler: async (ctx) => await requireUser(ctx),
+});
 
 export const me = publicQuery({
   args: {},

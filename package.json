@@ -2,11 +2,15 @@
   "name": "lendloop",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint -c eslint.lendloop.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p convex",
     "test": "vitest run",
     "test:watch": "vitest",
     "scan:secrets": "node scripts/scan-secrets.mjs",

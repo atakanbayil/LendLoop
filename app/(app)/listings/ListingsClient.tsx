@@ -1,20 +1,22 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { PackageOpen } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
 import { EmptyState } from "@/components/EmptyState";
+import { LoadMore } from "@/components/LoadMore";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { ToolCard, categoryLabel } from "@/components/ToolCard";
-import { Alert } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
-import { friendlyError } from "@/lib/errors";
+import { readError, type Refusal } from "@/lib/errors";
 import { uploadPhoto, type PreparedPhoto } from "@/lib/toolPhoto";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 const categories = ["power_tools", "garden", "kitchen", "camping", "other"] as const;
@@ -22,24 +24,24 @@ const conditions = ["new", "good", "fair", "worn"] as const;
 
 export function ListingsClient() {
   const clock = useToday();
-  const tools = useQuery(api.tools.mine, clock ? { today: clock.today } : "skip");
+  const tools = usePagedList(api.tools.mine, clock ? { today: clock.today } : "skip");
   const create = useMutation(api.tools.create);
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
   const generateUploadUrl = useMutation(api.tools.generateUploadUrl);
-  const setToolImage = useMutation(api.tools.setToolImage);
+  const setToolImage = useAction(api.tools.setToolImage);
   const removeToolImage = useMutation(api.tools.removeToolImage);
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [removeCurrent, setRemoveCurrent] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<Id<"tools"> | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number]>("other");
   const [condition, setCondition] = useState<(typeof conditions)[number]>("good");
   const [description, setDescription] = useState("");
 
-  const currentPhotoUrl = (editing && tools?.find((tool) => tool._id === editing)?.image?.url) || null;
+  const currentPhotoUrl = (editing && tools.results.find((tool) => tool._id === editing)?.image?.url) || null;
 
   function resetForm() {
     setEditing(null);
@@ -52,7 +54,7 @@ export function ListingsClient() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    setMessage(null);
+    setFailure(null);
     try {
       setSaving("Saving…");
       let toolId: Id<"tools">;
@@ -65,9 +67,10 @@ export function ListingsClient() {
       // Create and edit share one photo path: upload after the listing exists.
       if (photo) {
         setSaving("Uploading photo…");
-        const result = await uploadPhoto(toolId, photo.blob, { generateUploadUrl, setToolImage });
-        if (!result.ok) {
-          setMessage(`The listing was saved, but the photo was not: ${result.reason}`);
+        try {
+          await uploadPhoto(toolId, photo.blob, { generateUploadUrl, setToolImage });
+        } catch (error) {
+          setFailure({ refusal: readError(error), lead: "The listing was saved, but the photo was not:" });
           return;
         }
       } else if (editing && removeCurrent) {
@@ -75,7 +78,7 @@ export function ListingsClient() {
       }
       resetForm();
     } catch (error) {
-      setMessage(friendlyError(error));
+      setFailure({ refusal: readError(error) });
     } finally {
       setSaving(null);
     }
@@ -84,11 +87,7 @@ export function ListingsClient() {
   return (
     <main className="grid gap-4">
       <h1 className="text-2xl font-semibold text-stone-900">My listings</h1>
-      {message ? (
-        <Alert tone="error" role="alert">
-          {message}
-        </Alert>
-      ) : null}
+      {failure ? <ErrorAlert {...failure} /> : null}
       <Card>
         <CardHeader>
           <CardTitle>{editing ? "Edit listing" : "List a tool"}</CardTitle>
@@ -133,10 +132,10 @@ export function ListingsClient() {
           </form>
         </CardContent>
       </Card>
-      {tools === undefined ? <p className="text-stone-700">Loading your listings…</p> : null}
-      {tools?.length === 0 ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
+      {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading your listings…</p> : null}
+      {tools.empty ? <EmptyState icon={PackageOpen} title="You have not listed a tool yet." /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tools?.map((tool) => (
+        {tools.results.map((tool) => (
           <ToolCard key={tool._id} name={tool.name} category={tool.category} condition={tool.condition} image={tool.image} status={tool.active ? "active" : "removed"}>
             <div className="mt-auto flex flex-wrap items-start gap-3">
               <ActionButton
@@ -158,11 +157,11 @@ export function ListingsClient() {
                 verdict={tool.actions.remove}
                 onClick={async () => {
                   if (!window.confirm(`Remove ${tool.name}?`)) return;
-                  setMessage(null);
+                  setFailure(null);
                   try {
                     await remove({ toolId: tool._id });
                   } catch (error) {
-                    setMessage(friendlyError(error));
+                    setFailure({ refusal: readError(error) });
                   }
                 }}
               />
@@ -170,6 +169,7 @@ export function ListingsClient() {
           </ToolCard>
         ))}
       </div>
+      <LoadMore status={tools.status} loadMore={tools.loadMore} gaveUp={tools.gaveUp} />
     </main>
   );
 }

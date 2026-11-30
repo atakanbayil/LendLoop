@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { isRunMissed } from "./lib/automation";
+import { LEASE_MS } from "./reminders";
 import { appTimeZone, appToday, minutesOfDay } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
 import wf2 from "../n8n/wf2-overdue.json";
@@ -56,7 +57,8 @@ type DueBody = {
     toolName: string;
     endDate: string;
   }>;
-  hasMore: boolean;
+  cursor: string;
+  isDone: boolean;
 };
 
 function listDue(t: ReturnType<typeof setup>, requestId: string, runId: string) {
@@ -131,6 +133,22 @@ describe("reminders", () => {
     });
     expect(sent.body).toEqual({ status: "sent" });
     expect(failed.body).toEqual({ status: "sent" });
+  });
+
+  test("T-INT-14 a claim from another run is refused until the lease ends, then reclaimed", async () => {
+    const { t, loanId } = await overdueLoan();
+    const key = `rem:${loanId}:2026-12-06`;
+    const claim = (requestId: string, runId: string) =>
+      t.mutation(internal.reminders.claim, { requestId, runId, reminderKey: key, loanId, ts: Date.now() });
+    const claimedAt = Date.now();
+    expect((await claim("l1", "run-a")).body).toEqual({ claimed: true, status: "claimed" });
+    const row = await t.run(async (ctx) => ctx.db.query("reminders").withIndex("byKey", (q) => q.eq("key", key)).unique());
+    expect(row?.leaseUntil).toBe(claimedAt + LEASE_MS);
+    expect(LEASE_MS).toBe(15 * 60 * 1000);
+    vi.setSystemTime(claimedAt + LEASE_MS - 1);
+    expect((await claim("l2", "run-b")).body).toEqual({ claimed: false, status: "claimed" });
+    vi.setSystemTime(claimedAt + LEASE_MS);
+    expect((await claim("l3", "run-c")).body).toEqual({ claimed: true, status: "claimed" });
   });
 
   test("T-INT-10 claim after the lease", async () => {
@@ -322,6 +340,17 @@ describe("reminders", () => {
     expect(after.lastRun?.runId).toBe("run-finished");
   });
 
+  test("a run that stopped at its page limit shows in the Automation tab", async () => {
+    const { t } = await overdueLoan();
+    const admin = await seedUser(t, { id: "user_admin2", email: "admin2@example.test", first: "Admin", last: "Two", svixId: "svix_admin2" });
+    await t.mutation(internal.users.setRole, { email: "admin2@example.test", role: "admin" });
+    await t.mutation(internal.reminders.finish, {
+      requestId: "finish-limit", runId: "run-limit", due: 3000, sent: 3000, failed: 0, uncertain: 0, hasMore: true, ts: Date.now(),
+    });
+    const health = await admin.query(api.admin.automationHealth, { today: appToday() });
+    expect(health.lastRun).toMatchObject({ runId: "run-limit", due: 3000, hasMore: true });
+  });
+
   test("activity returns the newest of 12 reminders first", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T10:00:00+03:00"));
@@ -407,9 +436,8 @@ function wf2ReminderBody(item: DueBody["items"][number]): string {
   const expression = (node?.parameters as { jsonBody?: string } | undefined)?.jsonBody ?? "";
   const match = /^=\{\{([\s\S]*)\}\}$/.exec(expression);
   if (!match) throw new Error("Send reminder has no jsonBody expression");
-  const $ = (name: string) => ({
-    item: { json: name === "Set Config" ? { fromAddress: "LendLoop <test@example.test>" } : item },
-  });
+  const json = (name: string) => (name === "Set Config" ? { fromAddress: "LendLoop <test@example.test>" } : item);
+  const $ = (name: string) => ({ item: { json: json(name) }, first: () => ({ json: json(name) }) });
   return new Function("$", `return (${match[1]});`)($) as string;
 }
 

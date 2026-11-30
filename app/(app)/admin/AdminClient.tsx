@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -10,13 +10,16 @@ import { canAdminister } from "@/convex/lib/policy";
 import { minutesOfDay } from "@/convex/lib/dates";
 import { ShieldAlert } from "lucide-react";
 import { ActionButton } from "@/components/ActionButton";
+import { LoadMore } from "@/components/LoadMore";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Alert } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/ErrorAlert";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { friendlyError } from "@/lib/errors";
+import { readError, type Refusal } from "@/lib/errors";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 const tabs = ["Loans", "Listings", "Users", "Automation"] as const;
@@ -46,23 +49,27 @@ export function AdminClient() {
 function AdminConsole() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Loans");
   const [status, setStatus] = useState<(typeof statuses)[number] | undefined>();
-  const [message, setMessage] = useState<string | null>(null);
-  const loans = usePaginatedQuery(api.admin.allLoans, tab === "Loans" ? { status } : "skip", { initialNumItems: 20 });
+  const [failure, setFailure] = useState<{ refusal: Refusal; lead?: string } | null>(null);
+  const loans = usePagedList(api.admin.allLoans, tab === "Loans" ? { status } : "skip", 20);
   const clock = useToday();
-  const listings = useQuery(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip");
-  const users = usePaginatedQuery(api.admin.listUsers, tab === "Users" ? {} : "skip", { initialNumItems: 20 });
+  const listings = usePagedList(api.tools.list, tab === "Listings" && clock ? { today: clock.today } : "skip");
+  const users = usePagedList(api.admin.listUsers, tab === "Users" ? {} : "skip", 20);
   const health = useQuery(api.admin.automationHealth, tab === "Automation" && clock ? { today: clock.today } : "skip");
+  const failedEvents = usePagedList(api.admin.failedEvents, tab === "Automation" ? {} : "skip", 10);
+  const failedReminders = usePagedList(api.admin.problemReminders, tab === "Automation" ? { status: "failed" } : "skip", 10);
+  const uncertainReminders = usePagedList(api.admin.problemReminders, tab === "Automation" ? { status: "uncertain" } : "skip", 10);
+  const noProblems = [failedEvents, failedReminders, uncertainReminders].every((list) => list.empty);
   // Recomputed on every render; useToday re-renders at least every 30 s.
   const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
   const removeListing = useMutation(api.admin.removeListing);
   const setTrusted = useMutation(api.admin.setTrustedLender);
 
   async function run(action: () => Promise<unknown>) {
-    setMessage(null);
+    setFailure(null);
     try {
       await action();
     } catch (error) {
-      setMessage(friendlyError(error));
+      setFailure({ refusal: readError(error) });
     }
   }
 
@@ -82,11 +89,7 @@ function AdminConsole() {
           </button>
         ))}
       </div>
-      {message ? (
-        <Alert tone="error" role="alert">
-          {message}
-        </Alert>
-      ) : null}
+      {failure ? <ErrorAlert {...failure} /> : null}
       {tab === "Loans" ? (
         <section className="grid gap-3">
           <label className={`${labelClass} max-w-xs`}>
@@ -103,7 +106,7 @@ function AdminConsole() {
             </select>
           </label>
           {loans.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading loans…</p> : null}
-          {loans.status !== "LoadingFirstPage" && loans.results.length === 0 ? <p className="text-stone-700">No loans match this filter.</p> : null}
+          {loans.empty ? <p className="text-stone-700">No loans match this filter.</p> : null}
           {loans.results.map((loan) => (
             <div key={loan._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words">
@@ -113,13 +116,14 @@ function AdminConsole() {
               <StatusBadge status={loan.status} />
             </div>
           ))}
+          <LoadMore status={loans.status} loadMore={loans.loadMore} step={20} />
         </section>
       ) : null}
       {tab === "Listings" ? (
         <section className="grid gap-3">
-          {listings === undefined ? <p className="text-stone-700">Loading listings…</p> : null}
-          {listings?.length === 0 ? <p className="text-stone-700">No active listings.</p> : null}
-          {listings?.map((tool) => (
+          {listings.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading listings…</p> : null}
+          {listings.empty ? <p className="text-stone-700">No active listings.</p> : null}
+          {listings.results.map((tool) => (
             <div key={tool._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words font-medium text-stone-900">{tool.name}</span>
               <ActionButton
@@ -134,12 +138,13 @@ function AdminConsole() {
               />
             </div>
           ))}
+          <LoadMore status={listings.status} loadMore={listings.loadMore} gaveUp={listings.gaveUp} />
         </section>
       ) : null}
       {tab === "Users" ? (
         <section className="grid gap-3">
           {users.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading users…</p> : null}
-          {users.status !== "LoadingFirstPage" && users.results.length === 0 ? <p className="text-stone-700">No users yet.</p> : null}
+          {users.empty ? <p className="text-stone-700">No users yet.</p> : null}
           {users.results.map((user) => (
             <label key={user._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words">
@@ -163,6 +168,7 @@ function AdminConsole() {
               </span>
             </label>
           ))}
+          <LoadMore status={users.status} loadMore={users.loadMore} step={20} />
         </section>
       ) : null}
       {tab === "Automation" ? (
@@ -173,19 +179,37 @@ function AdminConsole() {
               Today&apos;s reminder run has not finished.
             </Alert>
           ) : null}
-          {health && health.failedEvents.length === 0 && health.uncertainReminders.length === 0 ? (
-            <Alert tone="success">No failed events or uncertain reminders.</Alert>
+          {health?.lastRun?.hasMore ? (
+            <Alert tone="error" role="alert">
+              The last reminder run stopped at its limit of 3,000 reminders with overdue loans left. Those loans got no reminder;
+              WF0 reported the run as failed.
+            </Alert>
           ) : null}
-          {health?.failedEvents.map((event) => (
+          {noProblems ? <Alert tone="success">No failed events or reminders that need a look.</Alert> : null}
+          {failedEvents.results.map((event) => (
             <Alert key={event.eventId} tone="error">
               Failed event: {event.type} · {event.lastError}
             </Alert>
           ))}
-          {health?.uncertainReminders.map((reminder) => (
+          <LoadMore status={failedEvents.status} loadMore={failedEvents.loadMore} step={10} />
+          {failedReminders.results.map((reminder) => (
+            <Alert key={reminder.key} tone="error">
+              Failed reminder {reminder.key} {reminder.detail ?? ""}
+            </Alert>
+          ))}
+          <LoadMore status={failedReminders.status} loadMore={failedReminders.loadMore} step={10} />
+          {uncertainReminders.results.map((reminder) => (
             <Alert key={reminder.key}>
               Uncertain reminder {reminder.key} {reminder.detail ?? ""}
             </Alert>
           ))}
+          <LoadMore status={uncertainReminders.status} loadMore={uncertainReminders.loadMore} step={10} />
+          {health && health.skipped.count > 0 ? (
+            <p className="text-sm text-stone-700">
+              Skipped notifications: {health.skipped.count}
+              {health.skipped.more ? "+" : ""}
+            </p>
+          ) : null}
           {health?.lastRun ? (
             <p className="text-sm text-stone-700">
               Last run {health.lastRun.runId} on {health.lastRun.date}

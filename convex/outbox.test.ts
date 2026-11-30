@@ -1,12 +1,20 @@
 import type { WorkId } from "@convex-dev/workpool";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import * as adminModule from "./admin";
 import { addDays, appToday } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
 import wf1 from "../n8n/wf1-request-notify.json";
 
+// The workpool schedules its own run of sendEvent. With real timers that run
+// fires whenever the machine is slow enough (it did on CI) and adds a fetch the
+// test did not make. Fake timers keep scheduled work parked until a test asks.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -168,8 +176,8 @@ describe("outbox", () => {
     const row = await t.run(async (ctx) => ctx.db.get(event._id));
     expect(row?.status).toBe("failed");
     await t.mutation(internal.users.setRole, { email: "owner@example.test", role: "admin" });
-    const health = await owner.query(api.admin.automationHealth, { today: appToday() });
-    expect(health.failedEvents.map((failed) => failed.eventId)).toContain(event.eventId);
+    const failed = await owner.query(api.admin.failedEvents, { paginationOpts: { numItems: 20, cursor: null } });
+    expect(failed.page.map((row) => row.eventId)).toContain(event.eventId);
     // A resend could fall outside Resend's 24 h idempotency window and mail twice.
     expect(Object.keys(adminModule)).not.toContain("retryEvent");
   });

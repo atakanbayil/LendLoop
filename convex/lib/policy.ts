@@ -4,9 +4,9 @@
 // to label rows and to disable buttons with a reason (INV-07).
 
 import type { ErrorCode } from "./functions";
-import { addDays, daySpan, isISODate } from "./dates";
+import { addDays, isBefore, isISODate, isOnOrBefore, loanDays, MAX_LOAN_DAYS } from "./dates";
 
-export const MAX_LOAN_DAYS = 30;
+export { MAX_LOAN_DAYS };
 
 export type LoanStatus =
   | "requested"
@@ -48,10 +48,10 @@ function deny(code: ErrorCode, reason: string, nextStep?: string): Verdict {
 export function phaseOf(loan: LoanDates, today: string): LoanPhase {
   switch (loan.status) {
     case "requested":
-      return today <= loan.startDate ? "pending" : "expired";
+      return isOnOrBefore(today, loan.startDate) ? "pending" : "expired";
     case "approved":
-      if (today < loan.startDate) return "reserved";
-      if (today <= loan.endDate) return "out";
+      if (isBefore(today, loan.startDate)) return "reserved";
+      if (isOnOrBefore(today, loan.endDate)) return "out";
       return "overdue";
     default:
       return loan.status;
@@ -84,7 +84,7 @@ export function toolPhaseOf(
   approvedLoans: LoanDates[],
   today: string,
 ): ToolPhase {
-  // R-8: a deleted owner can't lend, so the tool reads as removed. Derived, no write.
+  // ADR-03: a deleted owner can't lend, so the tool reads as removed. Derived, no write.
   if (!tool.active || tool.ownerDeleted) return "removed";
   return busiest(approvedLoans, today)?.phase ?? "available";
 }
@@ -142,14 +142,19 @@ export function checkDates(
   if (!isISODate(startDate) || !isISODate(endDate)) {
     return deny("INVALID_INPUT", "Use a real calendar date.");
   }
-  if (endDate < startDate) {
+  if (isBefore(endDate, startDate)) {
     return deny("INVALID_INPUT", "The end date is before the start date.");
   }
-  if (startDate < today) {
+  if (isBefore(startDate, today)) {
     return deny("INVALID_INPUT", "The start date is in the past.");
   }
-  if (daySpan(startDate, endDate) > MAX_LOAN_DAYS) {
-    return deny("INVALID_INPUT", `A loan can last at most ${MAX_LOAN_DAYS} days.`);
+  return lengthVerdict(startDate, endDate, "INVALID_INPUT");
+}
+
+/** The 30-day rule (ADR-19), checked at request and again at approval. */
+function lengthVerdict(startDate: string, endDate: string, code: ErrorCode): Verdict {
+  if (loanDays(startDate, endDate) > MAX_LOAN_DAYS) {
+    return deny(code, `A loan can last at most ${MAX_LOAN_DAYS} days, counting the first and last day.`, code === "INVALID_STATE" ? "Decline it and ask for shorter dates." : undefined);
   }
   return allow;
 }
@@ -195,7 +200,7 @@ export function canApprove(args: {
   actor: Actor;
   loan: LoanParties;
   toolActive: boolean;
-  /** R-8: the borrower's account was deleted. */
+  /** ADR-03: the borrower's account was deleted. */
   borrowerDeleted?: boolean;
   /** Approved loans of the same tool, excluding this one. */
   otherApproved: LoanDates[];
@@ -216,6 +221,8 @@ export function canApprove(args: {
   if (args.borrowerDeleted) {
     return deny("INVALID_STATE", "The borrower's account was deleted.", "Decline the request.");
   }
+  const length = lengthVerdict(args.loan.startDate, args.loan.endDate, "INVALID_STATE");
+  if (!length.ok) return length;
   return busyVerdict(args.otherApproved, args.today) ?? allow;
 }
 
@@ -267,7 +274,7 @@ export function canCancel(args: {
   );
 }
 
-/** D-01: only the owner declares a return, and only once the loan has started. */
+/** ADR-15: only the owner declares a return, and only once the loan has started. */
 export function canMarkReturned(args: {
   actor: Actor;
   loan: LoanParties;
@@ -296,7 +303,7 @@ export function canMarkReturned(args: {
   return allow;
 }
 
-/** D-08: an owner can't delete a tool while any approved loan is unreturned. */
+/** ADR-17: an owner can't delete a tool while any approved loan is unreturned. */
 export function canDeleteTool(args: {
   actor: Actor;
   tool: { ownerId: string; active: boolean };

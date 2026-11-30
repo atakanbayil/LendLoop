@@ -6,7 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { todayIn } from "@/convex/lib/dates";
 
 /**
- * D-13: "today" in the app timezone, as the argument for time-dependent queries.
+ * ADR-18: "today" in the app timezone, as the argument for time-dependent queries.
  * The timezone comes from Convex so there is one source of truth. The value is
  * re-checked every 30 s, so it rolls over within a minute of midnight (and
  * after the laptop wakes up), which re-runs every query that depends on it.

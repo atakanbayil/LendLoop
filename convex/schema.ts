@@ -59,6 +59,8 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("byToolStatus", ["toolId", "status"])
+    // Existence check for a duplicate request: one borrower, one tool, by start (ADR-21).
+    .index("byToolBorrowerStatusStart", ["toolId", "borrowerId", "status", "startDate"])
     .index("byBorrower", ["borrowerId"])
     .index("byOwner", ["ownerId"])
     .index("byBorrowerStatus", ["borrowerId", "status"])
@@ -122,6 +124,8 @@ export default defineSchema({
     sent: v.optional(v.number()),
     failed: v.optional(v.number()),
     uncertain: v.optional(v.number()),
+    /** True when WF2 stopped at its page limit with overdue loans left (ADR-21). */
+    hasMore: v.optional(v.boolean()),
   })
     .index("byRunId", ["runId"])
     .index("byDate", ["date"]),

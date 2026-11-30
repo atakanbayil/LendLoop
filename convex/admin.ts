@@ -4,7 +4,7 @@ import { cancelReservations, declineOpenRequests } from "./loans";
 import { dropPhoto } from "./lib/photos";
 import { canRemoveTool } from "./lib/policy";
 import { requireToday } from "./lib/today";
-import { adminMutation, adminQuery, fail } from "./lib/functions";
+import { adminMutation, adminQuery, fail, refuse } from "./lib/functions";
 import { loanStatus } from "./lib/validators";
 
 export const allLoans = adminQuery({
@@ -52,7 +52,7 @@ export const removeListing = adminMutation({
     const tool = await ctx.db.get(args.toolId);
     if (!tool) fail("NOT_FOUND");
     const verdict = canRemoveTool({ actor: { id: ctx.user._id, role: ctx.user.role }, tool });
-    if (!verdict.ok) fail(verdict.code, verdict.reason);
+    refuse(verdict);
     await ctx.db.patch(tool._id, { active: false, removedBy: reason });
     await dropPhoto(ctx, tool);
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
@@ -69,56 +69,31 @@ export const setTrustedLender = adminMutation({
   },
 });
 
+/** How many skipped events the health card counts before it shows "50+". */
+export const SKIPPED_SHOWN = 50;
+
 export const automationHealth = adminQuery({
   args: { today: v.string() },
   handler: async (ctx, args) => {
-    const failedEvents = await ctx.db
-      .query("outbox")
-      .withIndex("byStatus", (q) => q.eq("status", "failed"))
-      .take(50);
-    const skippedEvents = await ctx.db
+    // Counted up to a threshold only: no unbounded count (ADR-21).
+    const skipped = await ctx.db
       .query("outbox")
       .withIndex("byStatus", (q) => q.eq("status", "skipped"))
-      .take(50);
-    const failedReminders = await ctx.db
-      .query("reminders")
-      .withIndex("byStatusLease", (q) => q.eq("status", "failed"))
-      .take(50);
-    const uncertainReminders = await ctx.db
-      .query("reminders")
-      .withIndex("byStatusLease", (q) => q.eq("status", "uncertain"))
-      .take(50);
+      .take(SKIPPED_SHOWN + 1);
+    // The last five runs, newest first: a fixed window by design.
     const recentRuns = await ctx.db.query("automationRuns").order("desc").take(5);
-    // D-13: no clock read here. The client decides "missed" from the time of day
+    // ADR-18: no clock read here. The client decides "missed" from the time of day
     // with lib/automation.isRunMissed and this flag.
     const today = requireToday(args.today);
-    const todayRuns = await ctx.db
+    // One planned WF2 run a day (plus manual reruns): the day's rows are few.
+    const finishedRun = await ctx.db
       .query("automationRuns")
       .withIndex("byDate", (q) => q.eq("date", today))
-      .take(20);
-    const finishedToday = todayRuns.some((run) => run.finishedAt !== undefined);
+      .filter((q) => q.neq(q.field("finishedAt"), undefined))
+      .first();
     const lastRun = recentRuns.find((run) => run.finishedAt !== undefined) ?? recentRuns[0] ?? null;
     return {
-      failedEvents: failedEvents.map((event) => ({
-        eventId: event.eventId,
-        type: event.type,
-        lastError: event.lastError ?? null,
-        createdAt: event.createdAt,
-        loanId: event.loanId,
-      })),
-      skippedCount: skippedEvents.length,
-      failedReminders: failedReminders.map((reminder) => ({
-        key: reminder.key,
-        detail: reminder.detail ?? null,
-        updatedAt: reminder.updatedAt,
-        loanId: reminder.loanId,
-      })),
-      uncertainReminders: uncertainReminders.map((reminder) => ({
-        key: reminder.key,
-        detail: reminder.detail ?? null,
-        updatedAt: reminder.updatedAt,
-        loanId: reminder.loanId,
-      })),
+      skipped: { count: Math.min(skipped.length, SKIPPED_SHOWN), more: skipped.length > SKIPPED_SHOWN },
       lastRun: lastRun
         ? {
             runId: lastRun.runId,
@@ -128,9 +103,53 @@ export const automationHealth = adminQuery({
             sent: lastRun.sent ?? null,
             failed: lastRun.failed ?? null,
             uncertain: lastRun.uncertain ?? null,
+            hasMore: lastRun.hasMore ?? false,
           }
         : null,
-      finishedToday,
+      finishedToday: finishedRun !== null,
+    };
+  },
+});
+
+/** Failed notification events, newest first, one page at a time (ADR-21). */
+export const failedEvents = adminQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const result = await ctx.db
+      .query("outbox")
+      .withIndex("byStatus", (q) => q.eq("status", "failed"))
+      .order("desc")
+      .paginate(args.paginationOpts);
+    return {
+      ...result,
+      page: result.page.map((event) => ({
+        eventId: event.eventId,
+        type: event.type,
+        lastError: event.lastError ?? null,
+        createdAt: event.createdAt,
+        loanId: event.loanId,
+      })),
+    };
+  },
+});
+
+/** Reminders that need a look (failed or uncertain), latest lease first, one page at a time. */
+export const problemReminders = adminQuery({
+  args: { status: v.union(v.literal("failed"), v.literal("uncertain")), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const result = await ctx.db
+      .query("reminders")
+      .withIndex("byStatusLease", (q) => q.eq("status", args.status))
+      .order("desc")
+      .paginate(args.paginationOpts);
+    return {
+      ...result,
+      page: result.page.map((reminder) => ({
+        key: reminder.key,
+        detail: reminder.detail ?? null,
+        updatedAt: reminder.updatedAt,
+        loanId: reminder.loanId,
+      })),
     };
   },
 });

@@ -66,7 +66,7 @@ describe("T-POL-1 phaseOf at day boundaries", () => {
     });
   }
 
-  test("a returned loan never reads as overdue, whatever the date (INV-05)", () => {
+  test("a returned loan never reads as overdue, whatever the date (INV-04)", () => {
     expect(phaseOf(loan("returned"), "2030-01-01")).toBe("returned");
   });
 });
@@ -84,7 +84,7 @@ describe("T-POL-2 toolPhaseOf", () => {
     expect(toolPhaseOf({ active: true }, [], START)).toBe("available");
   });
 
-  test("an overdue loan is never shown as available after its end date (R-2)", () => {
+  test("an overdue loan is never shown as available after its end date (ADR-16)", () => {
     expect(toolPhaseOf({ active: true }, approved, AFTER)).not.toBe("available");
   });
 
@@ -93,7 +93,7 @@ describe("T-POL-2 toolPhaseOf", () => {
     expect(toolPhaseOf({ active: true }, closed, START)).toBe("available");
   });
 
-  test("R-8: a deleted owner's tool reads as removed", () => {
+  test("ADR-03: a deleted owner's tool reads as removed", () => {
     expect(toolPhaseOf({ active: true, ownerDeleted: true }, [], START)).toBe("removed");
   });
 
@@ -164,7 +164,7 @@ describe("T-POL-3 canApprove at day boundaries", () => {
     }
   });
 
-  test("R-8: a deleted borrower's request can't be approved", () => {
+  test("ADR-03: a deleted borrower's request can't be approved", () => {
     const verdict = canApprove({
       actor: owner,
       loan: loan("requested"),
@@ -198,6 +198,26 @@ describe("T-POL-3 canApprove at day boundaries", () => {
       });
       expect(outcome(verdict)).toBe("INVALID_STATE");
     }
+  });
+});
+
+describe("T-POL-11 the 30-day rule applies at request and at approval, never to running loans", () => {
+  test("a pending request longer than 30 days can't be approved", () => {
+    const long = loan("requested", START, "2027-01-09");
+    const verdict = canApprove({ actor: owner, loan: long, toolActive: true, otherApproved: [], today: START });
+    expect(verdict).toMatchObject({ ok: false, code: "INVALID_STATE" });
+  });
+
+  test("a 30-day pending request can be approved", () => {
+    const ok = loan("requested", START, "2027-01-08");
+    expect(outcome(canApprove({ actor: owner, loan: ok, toolActive: true, otherApproved: [], today: START }))).toBe("ok");
+  });
+
+  test("an approved loan longer than 30 days keeps its phases and can be returned", () => {
+    const running = loan("approved", START, "2027-01-09");
+    expect(phaseOf(running, "2027-01-09")).toBe("out");
+    expect(phaseOf(running, "2027-01-10")).toBe("overdue");
+    expect(outcome(canMarkReturned({ actor: owner, loan: running, today: "2027-01-10" }))).toBe("ok");
   });
 });
 
@@ -276,7 +296,7 @@ describe("T-POL-6 canMarkReturned", () => {
     expect(verdict).toMatchObject({ nextStep: "Cancel the reservation instead." });
   });
 
-  test("D-01: borrower, stranger and admin can't mark returned", () => {
+  test("ADR-15: borrower, stranger and admin can't mark returned", () => {
     for (const actor of [borrower, stranger, admin]) {
       expect(outcome(canMarkReturned({ actor, loan: loan("approved"), today: START }))).toBe(
         "FORBIDDEN",
@@ -302,11 +322,19 @@ describe("T-POL-7 canRequest", () => {
     );
   });
 
-  test("30 days is the limit", () => {
-    expect(outcome(canRequest({ ...base, startDate: START, endDate: "2027-01-09" }))).toBe("ok");
-    expect(outcome(canRequest({ ...base, startDate: START, endDate: "2027-01-10" }))).toBe(
-      "INVALID_INPUT",
-    );
+  // [start, end] is a closed range: 10 Dec to 8 Jan is 30 days, first and last included.
+  test.each([
+    ["one day", START, "ok"],
+    ["29 days", "2027-01-07", "ok"],
+    ["30 days", "2027-01-08", "ok"],
+    ["31 days", "2027-01-09", "INVALID_INPUT"],
+  ])("loan length: %s", (_label, endDate, expected) => {
+    expect(outcome(canRequest({ ...base, startDate: START, endDate }))).toBe(expected);
+  });
+
+  test("the refusal says the first and last day count", () => {
+    const verdict = canRequest({ ...base, startDate: START, endDate: "2027-01-09" });
+    expect(verdict).toMatchObject({ ok: false, reason: "A loan can last at most 30 days, counting the first and last day." });
   });
 
   test("end before start and fake dates", () => {
@@ -351,7 +379,7 @@ describe("T-POL-8 canDeleteTool and canRemoveTool", () => {
     });
   });
 
-  test("R-3: an overdue loan still blocks deletion", () => {
+  test("ADR-17: an overdue loan still blocks deletion", () => {
     const verdict = canDeleteTool({ actor: owner, tool, approvedLoans: [loan("approved")], today: AFTER });
     expect(verdict).toMatchObject({ code: "CONFLICT", nextStep: "Mark it returned first." });
   });

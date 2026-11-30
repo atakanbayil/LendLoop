@@ -4,7 +4,7 @@
 
 Every Convex to n8n call and every n8n to Convex call is `POST` with HMAC-SHA256 over the raw body. The receiver reads the body once, checks `X-Signature`, verifies with `crypto.subtle.verify`, parses JSON, checks a strict Zod schema, then checks the 300 second window. A bad caller gets 401 or 400 and does not throw.
 
-`requestId` is deterministic. The first call stores its response in `requestReceipts`. A repeat within 10 minutes returns that response and does not repeat the side effect. A cron deletes receipts older than 10 minutes.
+`requestId` is deterministic. The first call stores its response in `requestReceipts`. A repeat within 10 minutes returns that response and does not repeat the side effect. A cron deletes receipts older than 10 minutes, draining the table page by page.
 
 ## Secrets
 
@@ -16,7 +16,7 @@ Public Convex functions are built from the wrappers in `convex/lib/functions.ts`
 
 ## File uploads
 
-Tool photos are uploaded to Convex storage only by the listing's owner (`canEditTool`). The server accepts JPEG, PNG and WebP up to 5 MB, checked on the stored file's metadata, and refuses SVG because a stored SVG opened directly can run script. Refused files are deleted. Images load in the browser straight from the Convex deployment; the Next server does not fetch remote images. See DECISIONS D13.
+Tool photos are uploaded to Convex storage only by the listing's owner (`canEditTool`). The server accepts JPEG, PNG and WebP up to 5 MB. It ignores the Content-Type the browser declared and reads the file's first bytes, so an SVG (which can run script when opened from its URL) is refused whatever it claims to be. Refused files are deleted, unless another listing holds them. Images load in the browser straight from the Convex deployment; the Next server does not fetch remote images. See ADR-13 and ADR-23 in [Decisions](DECISIONS.md).
 
 ## Data minimisation
 

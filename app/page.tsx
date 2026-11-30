@@ -1,24 +1,27 @@
 "use client";
 
 import { SignInButton } from "@clerk/nextjs";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth } from "convex/react";
 import { Wrench } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { CategoryFilter, type Category } from "@/components/CategoryFilter";
 import { EmptyState } from "@/components/EmptyState";
+import { LoadMore } from "@/components/LoadMore";
 import { categoryLabel } from "@/components/ToolCard";
 import { ToolPhoto } from "@/components/ToolPhoto";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
 export default function Home() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const [category, setCategory] = useState<Category | undefined>();
   const clock = useToday();
-  const tools = useQuery(api.public.listAvailableTools, clock ? { category, today: clock.today } : "skip");
+  // Pages over active tools; a page can come back with fewer available ones, even none (ADR-24).
+  const tools = usePagedList(api.public.listAvailableTools, clock ? { category, today: clock.today } : "skip");
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
@@ -38,8 +41,8 @@ export default function Home() {
         )}
       </header>
       <CategoryFilter value={category} onChange={setCategory} />
-      {tools === undefined ? <p className="text-stone-700">Loading tools…</p> : null}
-      {tools?.length === 0 ? (
+      {tools.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading tools…</p> : null}
+      {tools.empty ? (
         <EmptyState icon={Wrench} title="No tools are available right now.">
           {isAuthenticated ? (
             <Link className="font-medium text-emerald-800 underline underline-offset-2" href="/listings">
@@ -48,9 +51,9 @@ export default function Home() {
           ) : null}
         </EmptyState>
       ) : null}
-      {tools && tools.length > 0 ? (
+      {tools.results.length > 0 ? (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {tools.map((tool) => (
+          {tools.results.map((tool) => (
             <li key={tool._id} className="min-w-0">
               <Card className="h-full">
                 <ToolPhoto image={tool.image} alt={tool.name} />
@@ -65,6 +68,7 @@ export default function Home() {
           ))}
         </ul>
       ) : null}
+      <LoadMore status={tools.status} loadMore={tools.loadMore} gaveUp={tools.gaveUp} />
     </main>
   );
 }

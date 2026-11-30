@@ -12,6 +12,9 @@ const dueSchema = z
     ts: z.number(),
     requestId: z.string().min(1),
     runId: z.string().min(1),
+    // Later pages of one run: the previous page's cursor and the run's `today`.
+    cursor: z.string().min(1).optional(),
+    today: z.string().optional(),
   })
   .strict();
 
@@ -44,6 +47,7 @@ const finishSchema = z
     sent: z.number(),
     failed: z.number(),
     uncertain: z.number(),
+    hasMore: z.boolean().optional(),
   })
   .strict();
 
