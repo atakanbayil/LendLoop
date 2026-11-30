@@ -187,7 +187,8 @@ describe("tool photos: file lifecycle", () => {
       return count;
     });
     expect({ orphan: await fileExists(t, orphan), attachedLeft: remaining }).toEqual({ orphan: false, attachedLeft: 1001 });
-  });
+   // 1001 files: give slow machines (CI, emulated Linux) room beyond the 5 s default.
+  }, 30_000);
 });
 
 describe("tool photos: what pages see", () => {
