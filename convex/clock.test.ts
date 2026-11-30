@@ -61,3 +61,18 @@ describe("D-13 today is a query argument", () => {
     expect(await w.t.query(api.public.timeZone, {})).toBe("Europe/Istanbul");
   });
 });
+
+// Convex crons run in UTC. A job that depends on the APP_TIMEZONE calendar runs
+// often and works out "today" itself, so neither the timezone nor DST moves it.
+describe("crons do not depend on the UTC wall clock", () => {
+  test("no job is pinned to a UTC hour, and expiry runs at least hourly", async () => {
+    const { default: crons } = await import("./crons");
+    const jobs = Object.entries(crons.crons).map(([name, job]) => ({ name, schedule: job.schedule }));
+    for (const { name, schedule } of jobs) {
+      expect({ name, type: schedule.type }).not.toMatchObject({ type: expect.stringMatching(/^(cron|daily|weekly|monthly)$/) });
+    }
+    const expiry = jobs.find((job) => job.name === "expireRequests")?.schedule;
+    expect(expiry).toMatchObject({ type: "interval" });
+    expect((expiry as { seconds: number }).seconds).toBeLessThanOrEqual(3600);
+  });
+});

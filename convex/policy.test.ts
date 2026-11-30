@@ -201,6 +201,26 @@ describe("T-POL-3 canApprove at day boundaries", () => {
   });
 });
 
+describe("T-POL-11 the 30-day rule applies at request and at approval, never to running loans", () => {
+  test("a pending request longer than 30 days can't be approved", () => {
+    const long = loan("requested", START, "2027-01-09");
+    const verdict = canApprove({ actor: owner, loan: long, toolActive: true, otherApproved: [], today: START });
+    expect(verdict).toMatchObject({ ok: false, code: "INVALID_STATE" });
+  });
+
+  test("a 30-day pending request can be approved", () => {
+    const ok = loan("requested", START, "2027-01-08");
+    expect(outcome(canApprove({ actor: owner, loan: ok, toolActive: true, otherApproved: [], today: START }))).toBe("ok");
+  });
+
+  test("an approved loan longer than 30 days keeps its phases and can be returned", () => {
+    const running = loan("approved", START, "2027-01-09");
+    expect(phaseOf(running, "2027-01-09")).toBe("out");
+    expect(phaseOf(running, "2027-01-10")).toBe("overdue");
+    expect(outcome(canMarkReturned({ actor: owner, loan: running, today: "2027-01-10" }))).toBe("ok");
+  });
+});
+
 describe("T-POL-4 canDecline", () => {
   const expected = ["ok", "ok", "INVALID_STATE", "INVALID_STATE"];
   DAYS.forEach(([label, day], index) => {
@@ -302,11 +322,19 @@ describe("T-POL-7 canRequest", () => {
     );
   });
 
-  test("30 days is the limit", () => {
-    expect(outcome(canRequest({ ...base, startDate: START, endDate: "2027-01-09" }))).toBe("ok");
-    expect(outcome(canRequest({ ...base, startDate: START, endDate: "2027-01-10" }))).toBe(
-      "INVALID_INPUT",
-    );
+  // [start, end] is a closed range: 10 Dec to 8 Jan is 30 days, first and last included.
+  test.each([
+    ["one day", START, "ok"],
+    ["29 days", "2027-01-07", "ok"],
+    ["30 days", "2027-01-08", "ok"],
+    ["31 days", "2027-01-09", "INVALID_INPUT"],
+  ])("loan length: %s", (_label, endDate, expected) => {
+    expect(outcome(canRequest({ ...base, startDate: START, endDate }))).toBe(expected);
+  });
+
+  test("the refusal says the first and last day count", () => {
+    const verdict = canRequest({ ...base, startDate: START, endDate: "2027-01-09" });
+    expect(verdict).toMatchObject({ ok: false, reason: "A loan can last at most 30 days, counting the first and last day." });
   });
 
   test("end before start and fake dates", () => {
