@@ -14,8 +14,9 @@ import {
   photoOf,
   purgeOrphanPage,
   SNIFF_BYTES,
-  sniffImageType,
-  uploadSize,
+  photoRefusal,
+  uploadMeta,
+  type UploadMeta,
 } from "./lib/photos";
 import { appToday } from "./lib/dates";
 import { canDeleteTool, canEditTool, canRemoveTool, canRequestTool, type Actor } from "./lib/policy";
@@ -213,8 +214,9 @@ export const generateUploadUrl = userMutation({
  * Step 2: attach the uploaded file. An action, because only an action can read
  * the file's bytes:
  *   1. who may change this listing (fast refusal, nothing deleted);
- *   2. size from the storage metadata, without reading the file;
- *   3. the first bytes must prove JPEG, PNG or WebP;
+ *   2. size and declared Content-Type from the storage metadata;
+ *   3. the first bytes must prove JPEG, PNG or WebP, and the declared type
+ *      must be that same type (Convex serves the file with the declared one);
  *   4. an internal mutation re-checks who may change the listing (the action
  *      is not a transaction, so step 1 may be stale) and attaches the file.
  * A refused file is deleted before the error is thrown; the deletion commits
@@ -224,33 +226,31 @@ export const generateUploadUrl = userMutation({
 export const setToolImage = userAction({
   args: { toolId: v.id("tools"), storageId: v.id("_storage") },
   handler: async (ctx, args): Promise<null> => {
-    const size = await ctx.runQuery(internal.tools.photoUpload, { toolId: args.toolId, storageId: args.storageId });
-    await checkUploadBytes(ctx, args.storageId, size);
+    const meta = await ctx.runQuery(internal.tools.photoUpload, { toolId: args.toolId, storageId: args.storageId });
+    await checkUploadBytes(ctx, args.storageId, meta);
     await ctx.runMutation(internal.tools.attachChecked, { toolId: args.toolId, storageId: args.storageId });
     return null;
   },
 });
 
-async function checkUploadBytes(ctx: ActionCtx, storageId: Id<"_storage">, size: number | null) {
-  const refuse = async (reason: string): Promise<never> => {
+async function checkUploadBytes(ctx: ActionCtx, storageId: Id<"_storage">, meta: UploadMeta) {
+  // Read the bytes only when the metadata passed (no download of a 50 MB file).
+  const blob = meta && meta.size <= MAX_PHOTO_BYTES ? await ctx.storage.get(storageId) : null;
+  const head = blob ? new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer()) : null;
+  const reason = photoRefusal(meta, head);
+  if (reason) {
     await ctx.runMutation(internal.tools.discardUpload, { storageId });
     fail("INVALID_INPUT", reason);
-  };
-  if (size === null) await refuse("The upload was not found. Try again.");
-  if (size !== null && size > MAX_PHOTO_BYTES) await refuse("The photo must be 5 MB or smaller.");
-  const blob = await ctx.storage.get(storageId);
-  if (!blob) await refuse("The upload was not found. Try again.");
-  const head = new Uint8Array(await blob!.slice(0, SNIFF_BYTES).arrayBuffer());
-  if (!sniffImageType(head)) await refuse("Use a JPEG, PNG or WebP photo.");
+  }
 }
 
-/** Step 1 of setToolImage: may this user change the listing? Returns the upload's size. */
+/** Step 1 of setToolImage: may this user change the listing? Returns the upload's size and declared type. */
 export const photoUpload = internalQuery({
   args: { toolId: v.id("tools"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     photoVerdict(user, await ctx.db.get(args.toolId));
-    return await uploadSize(ctx, args.storageId);
+    return await uploadMeta(ctx, args.storageId);
   },
 });
 
@@ -287,8 +287,8 @@ export const seedUploadUrl = internalMutation({
 export const setImage = internalAction({
   args: { toolId: v.id("tools"), storageId: v.id("_storage"), credit: imageCredit },
   handler: async (ctx, args): Promise<null> => {
-    const size = await ctx.runQuery(internal.tools.seedUploadSize, { toolId: args.toolId, storageId: args.storageId });
-    await checkUploadBytes(ctx, args.storageId, size);
+    const meta = await ctx.runQuery(internal.tools.seedUploadSize, { toolId: args.toolId, storageId: args.storageId });
+    await checkUploadBytes(ctx, args.storageId, meta);
     await ctx.runMutation(internal.tools.attachSeedPhoto, args);
     return null;
   },
@@ -298,7 +298,7 @@ export const seedUploadSize = internalQuery({
   args: { toolId: v.id("tools"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     if (!(await ctx.db.get(args.toolId))) fail("NOT_FOUND");
-    return await uploadSize(ctx, args.storageId);
+    return await uploadMeta(ctx, args.storageId);
   },
 });
 

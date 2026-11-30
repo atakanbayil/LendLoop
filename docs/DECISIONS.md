@@ -210,7 +210,8 @@ Status: Accepted (supersedes the upload check of ADR-13)
 Recorded on 2026-11-30, the day it was decided and implemented (PR #1); not retrospective.
 
 Context: The server trusted the Content-Type the browser declared, so an SVG uploaded as `image/png` was accepted (OWASP File Upload Cheat Sheet: never trust the declared type).
-Decision: `setToolImage` is an action: it checks who may change the listing, reads the size from `_storage`, reads the file's first 12 bytes and requires a JPEG, PNG or WebP signature, then an internal mutation checks the owner again and attaches the file. A refused file is deleted unless another listing holds it.
+Decision: `setToolImage` is an action: it checks who may change the listing, reads the size and the declared Content-Type from `_storage`, reads the file's first 12 bytes and requires a JPEG, PNG or WebP signature, and requires the declared type to be that same image type; then an internal mutation checks the owner again and attaches the file. A refused file is deleted unless another listing holds it.
+Amended on 2026-11-30 (senior review): the first version checked only the bytes and dropped the declared-type check, so a PNG signature declared as `text/html` was accepted. Convex serves a stored file with the type it was uploaded with, so both checks are needed.
 Consequences: one more round trip per upload. The seed's `tools:setImage` goes through the same checks.
 
 ## ADR-24 A filtered page is followed on the client

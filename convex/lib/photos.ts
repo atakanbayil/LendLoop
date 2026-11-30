@@ -40,9 +40,27 @@ export function sniffImageType(head: Uint8Array): (typeof PHOTO_TYPES)[number] |
 /** Bytes sniffImageType needs. */
 export const SNIFF_BYTES = 12;
 
-/** The file's size, or null when it does not exist. */
-export async function uploadSize(ctx: QueryCtx, storageId: Id<"_storage">) {
-  return (await ctx.db.system.get("_storage", storageId))?.size ?? null;
+export type UploadMeta = { size: number; declaredType: string } | null;
+
+/** The file's size and the Content-Type it was uploaded with, or null when it does not exist. */
+export async function uploadMeta(ctx: QueryCtx, storageId: Id<"_storage">): Promise<UploadMeta> {
+  const meta = await ctx.db.system.get("_storage", storageId);
+  return meta ? { size: meta.size, declaredType: meta.contentType ?? "" } : null;
+}
+
+/**
+ * Why an upload can't be a photo, or null. Convex serves a stored file with the
+ * type it was uploaded with, so that type must be an image type AND the one the
+ * bytes prove (ADR-23): a PNG declared as text/html would be served as HTML.
+ */
+export function photoRefusal(meta: UploadMeta, head: Uint8Array | null): string | null {
+  if (!meta) return "The upload was not found. Try again.";
+  if (meta.size > MAX_PHOTO_BYTES) return "The photo must be 5 MB or smaller.";
+  if (!head) return "The upload was not found. Try again.";
+  const actual = sniffImageType(head);
+  if (!actual || !(PHOTO_TYPES as readonly string[]).includes(meta.declaredType)) return "Use a JPEG, PNG or WebP photo.";
+  if (actual !== meta.declaredType) return "The file's type does not match its contents. Upload the photo again.";
+  return null;
 }
 
 /** Deletes a refused upload, unless a listing holds it: another tool's file is never deleted. */
@@ -67,9 +85,9 @@ export async function attachPhoto(
     // Someone else's photo: refuse and never delete it.
     fail("INVALID_INPUT", "That file belongs to another listing.");
   }
-  const size = await uploadSize(ctx, storageId);
-  if (size === null) fail("INVALID_INPUT", "The upload was not found. Try again.");
-  if (size > MAX_PHOTO_BYTES) fail("INVALID_INPUT", "The photo must be 5 MB or smaller.");
+  const meta = await uploadMeta(ctx, storageId);
+  if (meta === null) fail("INVALID_INPUT", "The upload was not found. Try again.");
+  if (meta.size > MAX_PHOTO_BYTES) fail("INVALID_INPUT", "The photo must be 5 MB or smaller.");
   const previous = tool.imageId;
   await ctx.db.patch(tool._id, { imageId: storageId, imageCredit: credit });
   if (previous && previous !== storageId) await ctx.storage.delete(previous);
