@@ -179,6 +179,12 @@ function AdminConsole() {
               Today&apos;s reminder run has not finished.
             </Alert>
           ) : null}
+          {health?.lastRun?.hasMore ? (
+            <Alert tone="error" role="alert">
+              The last reminder run stopped at its limit of 3,000 reminders with overdue loans left. Those loans got no reminder;
+              WF0 reported the run as failed.
+            </Alert>
+          ) : null}
           {noProblems ? <Alert tone="success">No failed events or reminders that need a look.</Alert> : null}
           {failedEvents.results.map((event) => (
             <Alert key={event.eventId} tone="error">

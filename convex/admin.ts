@@ -103,6 +103,7 @@ export const automationHealth = adminQuery({
             sent: lastRun.sent ?? null,
             failed: lastRun.failed ?? null,
             uncertain: lastRun.uncertain ?? null,
+            hasMore: lastRun.hasMore ?? false,
           }
         : null,
       finishedToday: finishedRun !== null,

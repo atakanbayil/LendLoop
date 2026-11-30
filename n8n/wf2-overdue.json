@@ -297,7 +297,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const runId = $json.runId;\nconst due = $json.due ?? 0;\nconst sent = $json.sent ?? 0;\nconst failed = $json.failed ?? 0;\nconst uncertain = $json.uncertain ?? 0;\nconst bodyString = JSON.stringify({ ts: Date.now(), requestId: runId + ':finish', runId, due, sent, failed, uncertain });\nreturn { json: { ...$json, runId, due, sent, failed, uncertain, hasMore: !!$json.hasMore, bodyString } };"
+        "jsCode": "const runId = $json.runId;\nconst due = $json.due ?? 0;\nconst sent = $json.sent ?? 0;\nconst failed = $json.failed ?? 0;\nconst uncertain = $json.uncertain ?? 0;\nconst hasMore = !!$json.hasMore;\n// hasMore: the run stopped at Page done's MAX_ROUNDS with loans left; Convex shows it in the Automation tab.\nconst bodyString = JSON.stringify({ ts: Date.now(), requestId: runId + ':finish', runId, due, sent, failed, uncertain, hasMore });\nreturn { json: { ...$json, runId, due, sent, failed, uncertain, hasMore, bodyString } };"
       },
       "id": "wf2-finish-body",
       "name": "Finish body",

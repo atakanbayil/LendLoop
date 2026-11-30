@@ -47,6 +47,7 @@ const finishSchema = z
     sent: z.number(),
     failed: z.number(),
     uncertain: z.number(),
+    hasMore: z.boolean().optional(),
   })
   .strict();
 

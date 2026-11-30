@@ -232,6 +232,8 @@ export const finish = internalMutation({
     sent: v.number(),
     failed: v.number(),
     uncertain: v.number(),
+    /** WF2 stopped at its page limit with loans left (ADR-21). */
+    hasMore: v.optional(v.boolean()),
     ts: v.number(),
   },
   handler: async (ctx, args) => {
@@ -246,6 +248,7 @@ export const finish = internalMutation({
         sent: args.sent,
         failed: args.failed,
         uncertain: args.uncertain,
+        hasMore: args.hasMore ?? false,
         finishedAt: now,
       };
       if (run) {
