@@ -1,6 +1,6 @@
 # Decisions
 
-Architecture decision records. Each has a status: **Accepted**, or **Superseded by ADR-NN** when a later record replaced it; a superseded record keeps its original text so the history stays readable. ADR-01 to ADR-13 keep the order of the earlier, untitled decision list. Code, tests and these docs cite records as `ADR-NN`, invariants as `INV-NN` ([INVARIANTS.md](INVARIANTS.md)) and test cases by their test titles; `scripts/docs-ids.test.ts` fails when a cited id has no heading here.
+Architecture decision records. Each has a status: **Accepted**, or **Superseded by ADR-NN** when a later record replaced it; a superseded record keeps its original text so the history stays readable. ADR-01 to ADR-13 keep the order of the earlier, untitled decision list. From ADR-14 on, each record says when it was written and whether it records an earlier decision retrospectively. Code, tests and these docs cite records as `ADR-NN`, invariants as `INV-NN` ([INVARIANTS.md](INVARIANTS.md)) and test cases by their test titles; `scripts/docs-ids.test.ts` fails when a cited id has no heading here.
 
 ## ADR-01 Convex is the only store
 
@@ -113,6 +113,8 @@ Decision (original text): An owner uploads a photo for their own active listing;
 
 Status: Accepted (supersedes ADR-09)
 
+Recorded retrospectively on 2026-11-30: the decision was made during the original build, before this record existed; until then it lived in the analysis document as an invariant, and the repository's only decision about it (ADR-09) described it wrongly.
+
 Context: A tool is one physical object. The assignment is silent on overlapping dates.
 Decision: Approving is refused while the tool has any approved, unreturned loan: reserved, out or overdue (INV-01, INV-03). `loans.approve` reads the tool's approved range (`openLoanOf`), so two concurrent approvals conflict and Convex retries one, which then sees the other. Tools and users are soft-deleted. The tool name is copied onto the loan.
 Consequences: no future-reservation queue: a tool reserved for the 20th can't be lent for the 12th. The refusal says so and points to cancelling the reservation. A tool has at most one approved loan, so reading it is one indexed row.
@@ -120,6 +122,8 @@ Consequences: no future-reservation queue: a tool reserved for the 20th can't be
 ## ADR-15 The owner declares the return, once the loan has started
 
 Status: Accepted
+
+Recorded retrospectively on 2026-11-30: the decision was made during the original build, before this record existed; until then the code cited it only by a number from the private analysis document.
 
 Context: The assignment does not say who marks a loan returned.
 Decision: Only the tool's owner can mark a loan returned, and only from its start day (`canMarkReturned`). An admin can't.
@@ -129,6 +133,8 @@ Consequences: a reservation that has not started is cancelled, not returned (S-0
 
 Status: Accepted
 
+Recorded retrospectively on 2026-11-30: the decision was made during the original build, before this record existed; until then the code cited it only by a number from the private analysis document.
+
 Context: Showing a tool as available, reserved, out or overdue.
 Decision: A tool's availability and a loan's phase are computed from the stored status, the dates and today (`phaseOf`, `toolPhaseOf`). "Available" means a request could be approved today. Only `expired` is also stored, by the expiry job, for bookkeeping and the notification; the phase is derived before that job runs.
 Consequences: no second row to update on every change; a late automation write can't overwrite a return (INV-05).
@@ -137,12 +143,16 @@ Consequences: no second row to update on every change; a late automation write c
 
 Status: Accepted
 
+Recorded retrospectively on 2026-11-30: the decision was made during the original build, before this record existed; until then the code cited it only by a number from the private analysis document.
+
 Decision: An owner can't delete a tool while any approved loan on it is unreturned (`canDeleteTool`). Admin removal is allowed and leaves loans that are out untouched (INV-06).
 Consequences: the borrower of a tool that is out is never left with a loan to a deleted listing.
 
 ## ADR-18 "Today" is a query argument
 
 Status: Accepted
+
+Recorded retrospectively on 2026-11-30: the decision was made during the original build, before this record existed; until then the code cited it only by a number from the private analysis document.
 
 Context: A Convex query that reads the clock is not re-run at midnight, so labels would go stale.
 Decision: Time-dependent queries take `today` from the client (`lib/useToday.ts`, re-checked every 30 s in `APP_TIMEZONE`). The server only checks it is a real date within one day of its own (`requireToday`). Mutations always use server time.
@@ -152,6 +162,8 @@ Consequences: queries re-run when the day changes; a skewed client clock can shi
 
 Status: Accepted
 
+Recorded on 2026-11-30, the day it was decided and implemented (PR #1); not retrospective. The 30-day limit itself dates from the original build; the closed-range reading of it is new.
+
 Context: Date logic was spread over several files, the 30-day rule allowed 31 days, and crons were pinned to a UTC hour that only matched Istanbul.
 Decision: `convex/lib/dates.ts` holds every date rule. Dates are `yyyy-mm-dd` calendar days. A loan is the closed range `[startDate, endDate]`; its length counts both ends and is at most 30 days. The limit is a product decision, not from the assignment (which only says a request has a date range). It is checked when a request is made and again when it is approved; an approved loan is never re-checked. Crons never run at a fixed UTC hour: the expiry job runs hourly and works out today itself, the orphan sweep runs every 24 hours (it is age-based). n8n's WF2 schedule runs in n8n's `GENERIC_TIMEZONE`, which must equal `APP_TIMEZONE`.
 Consequences: a change of `APP_TIMEZONE` or a DST switch moves no job. A stored `expired` can lag the derived phase by up to an hour, which no guard depends on.
@@ -159,6 +171,8 @@ Consequences: a change of `APP_TIMEZONE` or a DST switch moves no job. A stored 
 ## ADR-20 One refusal shape
 
 Status: Accepted (supersedes the refusal contract of ADR-13)
+
+Recorded on 2026-11-30, the day it was decided and implemented (PR #1); not retrospective.
 
 Context: Refusals reached the UI in three shapes (`{ code, message }`, `{ ok: false, … }` for photos, and the button's verdict), and the server dropped the next step.
 Decision: Every refusal is `ConvexError({ code, reason, nextStep? })`. A refused `can*` verdict is thrown unchanged (`refuse`); other refusals use `fail(code, reason?, nextStep?)` with a default reason per code. The client reads any error with `readError` and shows it with `ErrorAlert`, the way a disabled `ActionButton` shows a verdict. The photo exception is gone: attaching runs in an action (ADR-23), which deletes a refused file in its own mutation and then throws, so nothing rolls the deletion back.
@@ -168,6 +182,8 @@ Consequences: in a race (the button allowed, the server refused) the user reads 
 
 Status: Accepted
 
+Recorded on 2026-11-30, the day it was decided and implemented (PR #1); not retrospective.
+
 Context: Lists stopped at 200 tools, batch jobs at 100 rows a run, and the reminder list re-read the same first 100 loans, so the 101st never got a reminder.
 Decision: Lists a person reads are paginated by index (`usePaginatedQuery`, "Load more"); a filter no index expresses (available today, deleted owner) runs inside the page, so a page can be short. Batch jobs (expiry, declining a removed tool's requests, the watchdog, the receipts purge, the orphan sweep) read a page, schedule the next one with `runAfter(0)` and a cursor, and stop when the queue is empty. WF2 follows `due`'s cursor until it is done, at most 30 pages of 100 a run: **3,000 reminders** (`MAX_ROUNDS` in WF2's Page done node). Existence checks read one row from an index (a duplicate request, the tool's open loan). Small fixed windows stay where they are the product: the last ten activity lines, the last five runs, and skipped events counted up to 50 and shown as "50+".
 Consequences: a removed tool's pending requests are declined by a scheduled job; they can't be approved from the moment the tool is inactive (INV-06).
@@ -176,6 +192,8 @@ When WF2 reaches its limit with overdue loans left, it is never silent: the run 
 ## ADR-22 Deviations logged during execution
 
 Status: Accepted
+
+Recorded retrospectively on 2026-11-30: these deviations were logged during the original build in an unnumbered section and received a number on 2026-11-30.
 
 - Extra indexes, required because queries must not filter or collect unbounded rows: `users.byEmail`, `loans.byBorrowerStatus`, `loans.byOwnerStatus`, `loans.byToolBorrowerStatusStart`, `mockInbox.byAt`.
 - `scan:secrets` skips the 64-hex check for `n8n/vectors.json` and `package-lock.json`. Those files hold published test vectors and a lockfile, not credentials. Webhook, Resend and Clerk secret key prefixes are still scanned everywhere.
@@ -188,6 +206,8 @@ Status: Accepted
 ## ADR-23 Photo bytes are checked in an action
 
 Status: Accepted (supersedes the upload check of ADR-13)
+
+Recorded on 2026-11-30, the day it was decided and implemented (PR #1); not retrospective.
 
 Context: The server trusted the Content-Type the browser declared, so an SVG uploaded as `image/png` was accepted (OWASP File Upload Cheat Sheet: never trust the declared type).
 Decision: `setToolImage` is an action: it checks who may change the listing, reads the size from `_storage`, reads the file's first 12 bytes and requires a JPEG, PNG or WebP signature, then an internal mutation checks the owner again and attaches the file. A refused file is deleted unless another listing holds it.

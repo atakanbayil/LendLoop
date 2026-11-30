@@ -77,6 +77,17 @@ describe("ids cited in code, tests and docs", () => {
   });
 });
 
+describe("docs/DECISIONS.md", () => {
+  test("every record from ADR-14 on says when it was recorded, and whether retrospectively", () => {
+    const records = read("docs/DECISIONS.md").split(/^## /m).filter((section) => /^ADR-(\d{2})\b/.test(section) && Number(section.slice(4, 6)) >= 14);
+    expect(records.length).toBeGreaterThan(0);
+    for (const record of records) {
+      const id = record.slice(0, 6);
+      expect({ id, dated: /^(Recorded retrospectively on|Recorded on|Decided and recorded on) \d{4}-\d{2}-\d{2}\b/m.test(record) }).toEqual({ id, dated: true });
+    }
+  });
+});
+
 describe("docs/INVARIANTS.md", () => {
   const doc = read("docs/INVARIANTS.md");
 
