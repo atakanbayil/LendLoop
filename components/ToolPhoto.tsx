@@ -40,7 +40,8 @@ export function ToolPhoto({ image, alt }: { image: ToolImage | null | undefined;
         )}
       </div>
       {showImage && image.credit ? (
-        <figcaption className="truncate px-4 pt-1 text-xs text-stone-600" title={`${image.credit.author}, ${image.credit.license}`}>
+        // Wraps instead of truncating: CC BY and CC BY-SA need the author and license visible.
+        <figcaption className="break-words px-4 pt-1 text-xs text-stone-600">
           Photo:{" "}
           <a className="underline underline-offset-2 hover:text-stone-900" href={image.credit.source} target="_blank" rel="noopener noreferrer">
             {image.credit.author}, {image.credit.license}
