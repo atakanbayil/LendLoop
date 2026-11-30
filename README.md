@@ -12,7 +12,7 @@ flowchart LR
 
 ## Prerequisites
 
-Node 24 LTS (`.nvmrc` pins the tested version), Docker, and a browser. Accounts you create yourself: a Clerk development instance, a Convex deployment, and either mock mode or a Resend key. n8n needs a public HTTPS URL from the bundled cloudflared tunnel or from n8n Cloud. Every setup command is plain Node or Docker, so the steps are the same on macOS and Linux.
+Node 24 LTS (`.nvmrc` pins the tested version), Docker, and a browser. Accounts you create yourself: a Clerk development instance, a Convex deployment, and either mock mode or a Resend key. n8n runs locally via docker compose; no hosted n8n is required. A public HTTPS URL for n8n (the bundled cloudflared tunnel) is needed only when Convex runs in the cloud, because a cloud deployment can't reach your machine. Every setup command is plain Node or Docker, so the steps are the same on macOS and Linux.
 
 ## Quick start
 
@@ -61,7 +61,7 @@ Live cases are listed in [scripts/live/README.md](scripts/live/README.md).
 
 ## Setup details
 
-- **n8n without a tunnel**: `node scripts/n8n-env.mjs --local` alone is enough when n8n only needs to reach Convex (WF2) and the app does not need WF1.
+- **n8n without a tunnel**: with a local Convex deployment, Convex reaches n8n on your machine. Run `node scripts/n8n-env.mjs --local` and `docker compose -f n8n/docker-compose.yml up -d n8n`, and set `N8N_WF1_URL` to `http://127.0.0.1:5678/webhook/lendloop-events`; skip the tunnel steps.
 - **Local Convex**: with a local deployment, n8n in Docker reaches Convex at `http://host.docker.internal:3211`, so use that for `convexSite` and `http://host.docker.internal:3211/mock-inbox` for the notifier URL. The workflows then only work while `npx convex dev` is running.
 - **Resend instead of the mock inbox**: `RESEND_API_KEY=re_… node scripts/n8n-import.mjs --credentials`, with the key taken from a password manager and never written to a file in the repository.
 - **Rotation**: `node scripts/convex-secrets.mjs --rotate` writes new values and keeps the old inbound secret as `HMAC_SECRET_IN_PREVIOUS`. Run `node scripts/n8n-import.mjs --credentials` (the fixed ids overwrite the old credentials), then `npx convex env remove HMAC_SECRET_IN_PREVIOUS` after 300 seconds.
