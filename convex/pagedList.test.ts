@@ -29,7 +29,7 @@ async function asTheClientSees<T>(fetchPage: (cursor: string | null) => Promise<
   rows.push(...page.page);
   let autoLoads = 0;
   const status = () => (page.isDone ? "Exhausted" : "CanLoadMore") as "Exhausted" | "CanLoadMore";
-  while (shouldAutoLoad({ status: status(), visible: rows.length, autoLoads })) {
+  while (shouldAutoLoad({ status: status(), visible: rows.length, autoLoads, pageSize: PAGE_SIZE })) {
     autoLoads += 1;
     page = await fetchPage(page.continueCursor);
     rows.push(...page.page);
@@ -49,8 +49,8 @@ async function people(t: ReturnType<typeof setup>) {
   return { owner, borrower, admin, ...ids };
 }
 
-/** `busy` tools that a filter hides, created first, then one tool it keeps. */
-async function hiddenThenOne(t: ReturnType<typeof setup>, busy: number, hide: "loaned" | "deletedOwner") {
+/** `busy` tools that a filter hides, created first, then `shown` tools it keeps (the first id is returned). */
+async function hiddenThenOne(t: ReturnType<typeof setup>, busy: number, hide: "loaned" | "deletedOwner", shown = 1) {
   const { ownerId, borrowerId } = await people(t);
   const today = appToday();
   return await t.run(async (ctx) => {
@@ -69,7 +69,11 @@ async function hiddenThenOne(t: ReturnType<typeof setup>, busy: number, hide: "l
         });
       }
     }
-    return await ctx.db.insert("tools", { ownerId, name: "Shown", category: "other", condition: "good", description: "", active: true, createdAt: Date.now() });
+    const ids: Id<"tools">[] = [];
+    for (let n = 0; n < shown; n += 1) {
+      ids.push(await ctx.db.insert("tools", { ownerId, name: `Shown ${n}`, category: "other", condition: "good", description: "", active: true, createdAt: Date.now() }));
+    }
+    return ids[0];
   });
 }
 
@@ -108,6 +112,31 @@ describe("a filtered first page never reads as an empty list", () => {
     const seen = await asTheClientSees((cursor) => t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: opts(cursor) }));
     expect(seen.autoLoads).toBe(MAX_AUTO_LOADS);
     expect({ status: seen.status, empty: seen.empty }).toEqual({ status: "CanLoadMore", empty: false });
+  });
+
+  test("the first view fills up to a page: 24 hidden tools, then 25 available ones", async () => {
+    const t = setup();
+    await hiddenThenOne(t, PAGE_SIZE, "loaned", PAGE_SIZE + 1);
+    const seen = await asTheClientSees((cursor) => t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: opts(cursor) }));
+    expect({ rows: seen.rows.length, empty: seen.empty }).toEqual({ rows: PAGE_SIZE, empty: false });
+  });
+
+  test("a page with one visible row among hidden ones is not where the first view stops: 23 hidden, then 25 available", async () => {
+    const t = setup();
+    await hiddenThenOne(t, PAGE_SIZE - 1, "loaned", PAGE_SIZE + 1);
+    const seen = await asTheClientSees((cursor) => t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: opts(cursor) }));
+    expect(seen.rows.length).toBeGreaterThanOrEqual(PAGE_SIZE);
+  });
+
+  test("the rule: keep loading until a page's worth is visible, the list ends, or the cap", () => {
+    const base = { pageSize: PAGE_SIZE, autoLoads: 1 };
+    expect(shouldAutoLoad({ ...base, status: "CanLoadMore", visible: 0 })).toBe(true);
+    expect(shouldAutoLoad({ ...base, status: "CanLoadMore", visible: 1 })).toBe(true);
+    expect(shouldAutoLoad({ ...base, status: "CanLoadMore", visible: PAGE_SIZE - 1 })).toBe(true);
+    expect(shouldAutoLoad({ ...base, status: "CanLoadMore", visible: PAGE_SIZE })).toBe(false);
+    expect(shouldAutoLoad({ ...base, status: "Exhausted", visible: 1 })).toBe(false);
+    expect(shouldAutoLoad({ ...base, status: "LoadingMore", visible: 1 })).toBe(false);
+    expect(shouldAutoLoad({ ...base, status: "CanLoadMore", visible: 1, autoLoads: MAX_AUTO_LOADS })).toBe(false);
   });
 
   test("an empty list says so only once every page is read", () => {
