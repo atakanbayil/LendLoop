@@ -1,4 +1,4 @@
-// Acceptance tests for the state invariants (analysis doc, R-1…R-8).
+// Acceptance tests for the invariants in docs/INVARIANTS.md and the decisions in docs/DECISIONS.md.
 // Each describe block was written red against the old code, then fixed.
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -90,7 +90,7 @@ async function world() {
   return { t, owner, borrower, other, toolId, today, insertLoan, status, userId };
 }
 
-describe("R-1 one open loan per tool (INV-01, INV-03)", () => {
+describe("INV-01 one open loan per tool", () => {
   test("S-01 approve is refused while an earlier loan is overdue", async () => {
     const w = await world();
     await w.insertLoan({ borrower: "user_other", status: "approved", start: -10, end: -5 });
@@ -150,7 +150,7 @@ describe("R-1 one open loan per tool (INV-01, INV-03)", () => {
   });
 });
 
-describe("R-2 availability is derived from the open loan (INV-07, D-05)", () => {
+describe("INV-07 availability is derived from the open loan (ADR-16)", () => {
   async function shown(w: Awaited<ReturnType<typeof world>>) {
     const publicRows = (await w.t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
     const rows = (await w.borrower.query(api.tools.list, { today: appToday(), paginationOpts: firstPage })).page;
@@ -196,7 +196,7 @@ describe("R-2 availability is derived from the open loan (INV-07, D-05)", () => 
   });
 });
 
-describe("R-3 an owner can't delete a tool that is still out (INV-06, D-08)", () => {
+describe("INV-06 an owner can't delete a tool that is still out (ADR-17)", () => {
   test("an overdue loan blocks deletion", async () => {
     const w = await world();
     await w.insertLoan({ borrower: "user_other", status: "approved", start: -10, end: -5 });
@@ -222,7 +222,7 @@ describe("R-3 an owner can't delete a tool that is still out (INV-06, D-08)", ()
   });
 });
 
-describe("R-4 admin removal leaves no pending request or future reservation (INV-06)", () => {
+describe("INV-06 admin removal leaves no approvable request or future reservation", () => {
   async function asAdmin(w: Awaited<ReturnType<typeof world>>) {
     const { internal } = await import("./_generated/api");
     const admin = await seedUser(w.t, {
@@ -284,8 +284,8 @@ describe("R-4 admin removal leaves no pending request or future reservation (INV
   });
 });
 
-describe("R-5 a request whose start date passed is expired before the nightly job runs (INV-12, F-2)", () => {
-  // The 00:05 cron has not run yet: the row still says "requested".
+describe("INV-12 a request whose start date passed is expired before the hourly job runs", () => {
+  // The hourly expiry job has not run yet: the row still says "requested".
   test("approve, decline and withdraw are all refused", async () => {
     const w = await world();
     const stale = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: -1, end: 1 });
@@ -302,6 +302,17 @@ describe("R-5 a request whose start date passed is expired before the nightly jo
     expect(await w.status(loanId)).toBe("approved");
   });
 
+  test("the queries already show it as expired, with approve refused", async () => {
+    const w = await world();
+    const stale = await w.insertLoan({ borrower: "user_borrower", status: "requested", start: -1, end: 1 });
+    const today = appToday();
+    const mine = (await w.borrower.query(api.loans.mine, { paginationOpts: firstPage, today })).page.find((loan) => loan._id === stale);
+    const incoming = (await w.owner.query(api.loans.incoming, { paginationOpts: firstPage, today })).page.find((loan) => loan._id === stale);
+    expect({ status: mine?.status, phase: mine?.phase }).toEqual({ status: "requested", phase: "expired" });
+    expect(incoming?.phase).toBe("expired");
+    expect(incoming?.actions.approve).toMatchObject({ ok: false, code: "INVALID_STATE" });
+  });
+
   test("a stored expired row is refused the same way", async () => {
     const w = await world();
     const loanId = await w.insertLoan({ borrower: "user_borrower", status: "expired", start: -1, end: 1 });
@@ -309,7 +320,7 @@ describe("R-5 a request whose start date passed is expired before the nightly jo
   });
 });
 
-describe("R-6 only the owner marks returned, and only after the start (D-01, F-7)", () => {
+describe("ADR-15 only the owner marks returned, and only after the start", () => {
   test("a reservation that has not started can't be marked returned", async () => {
     const w = await world();
     const loanId = await w.insertLoan({ borrower: "user_borrower", status: "approved", start: 2, end: 3 });
@@ -350,7 +361,7 @@ describe("R-6 only the owner marks returned, and only after the start (D-01, F-7
   });
 });
 
-describe("R-8 a deleted account can't be lent to or borrowed from (derived, no writes)", () => {
+describe("ADR-03 a deleted account can't be lent to or borrowed from (derived, no writes)", () => {
   async function deleteAccount(w: Awaited<ReturnType<typeof world>>, externalId: string) {
     const { internal } = await import("./_generated/api");
     await w.t.mutation(internal.users.applyClerkEvent, {

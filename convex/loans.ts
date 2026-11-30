@@ -330,7 +330,9 @@ async function decorate<T extends { page: Doc<"loans">[] }>(
       },
     });
   }
-  return { ...result, page };
+  // Omit first: a spread of the generic T would keep `page` typed as plain rows.
+  const decorated: Omit<T, "page"> & { page: typeof page } = { ...result, page };
+  return decorated;
 }
 
 export const mine = userQuery({
