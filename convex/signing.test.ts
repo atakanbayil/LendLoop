@@ -96,3 +96,13 @@ describe("signing", () => {
     expect(response.status).toBe(401);
   });
 });
+
+describe("constantTimeEqual", () => {
+  test("equal only for the same string, whatever the lengths", async () => {
+    const { constantTimeEqual } = await import("./lib/hmac");
+    expect(await constantTimeEqual("Bearer abc", "Bearer abc")).toBe(true);
+    expect(await constantTimeEqual("Bearer abc", "Bearer abd")).toBe(false);
+    expect(await constantTimeEqual("Bearer abc", "Bearer abcd")).toBe(false);
+    expect(await constantTimeEqual("", "Bearer abc")).toBe(false);
+  });
+});
