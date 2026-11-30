@@ -66,7 +66,7 @@ Proven by: `convex/domain.test.ts › public and access › T-RBAC-1 signed out 
 Enforced by: `checkDates` and `canApprove` (`convex/lib/policy.ts`), with the helpers in `convex/lib/dates.ts`.
 Proven by: `convex/domain.test.ts › loan rules › T-DOM-1 invalid dates`; `convex/policy.test.ts › T-POL-11 the 30-day rule applies at request and at approval, never to running loans › a pending request longer than 30 days can't be approved`; `convex/invariants.test.ts › INV-12 a request whose start date passed is expired before the hourly job runs › the queries already show it as expired, with approve refused`.
 
-INV-02 of the analysis (loans of a tool never overlap in time) follows from INV-01 and has no separate guard.
+The loans of one tool never overlap in time. That follows from INV-01 and has no separate guard, so it has no number of its own.
 
 # Scenarios
 

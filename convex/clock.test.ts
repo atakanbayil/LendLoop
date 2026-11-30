@@ -1,4 +1,4 @@
-// D-13: queries never read the clock. The client sends `today`; the server only
+// ADR-18: queries never read the clock. The client sends `today`; the server only
 // checks that it is a real date within one day of its own. Mutations keep server time.
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
@@ -25,7 +25,7 @@ async function world() {
 
 const page = { numItems: 10, cursor: null };
 
-describe("D-13 today is a query argument", () => {
+describe("ADR-18 today is a query argument", () => {
   test("an invalid or far-off today is INVALID_INPUT on every time-dependent query", async () => {
     const w = await world();
     for (const today of ["not-a-date", "2026-02-30", addDays(w.today, 2), addDays(w.today, -2)]) {

@@ -169,7 +169,7 @@ export const remove = userMutation({
   handler: async (ctx, args) => {
     const tool = await ownedTool(ctx, args.toolId);
     const approved = await openLoansOf(ctx, tool._id);
-    // D-08: any approved, unreturned loan (reserved, out or overdue) blocks deletion.
+    // ADR-17: any approved, unreturned loan (reserved, out or overdue) blocks deletion.
     // A second delete of a removed listing is refused, matching the verdict tools.mine shows.
     const verdict = canDeleteTool({
       actor: actorOf(ctx.user),

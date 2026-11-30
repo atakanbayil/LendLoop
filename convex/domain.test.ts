@@ -254,7 +254,7 @@ describe("loan rules", () => {
       role: "admin",
     });
     const today = appToday();
-    // D-01: only the owner marks a loan returned, and only once it has started.
+    // ADR-15: only the owner marks a loan returned, and only once it has started.
     const loanId = await other.mutation(api.loans.request, {
       toolId,
       startDate: today,

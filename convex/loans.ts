@@ -130,7 +130,7 @@ export const request = userMutation({
     const tool = await ctx.db.get(args.toolId);
     if (!tool) fail("NOT_FOUND");
     const owner = await ctx.db.get(tool.ownerId);
-    // One guard: listing state, deleted owner (R-8), own tool (INV-08), dates
+    // One guard: listing state, deleted owner (ADR-03), own tool (INV-08), dates
     // (INV-12) and a duplicate overlapping request from the same borrower.
     refuse(
       canRequest({
@@ -242,7 +242,7 @@ export const markReturned = userMutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, args) => {
     const loan = await readLoan(ctx, args.loanId);
-    // D-01: the owner declares the return, once the loan has started.
+    // ADR-15: the owner declares the return, once the loan has started.
     refuse(canMarkReturned({ actor: actorOf(ctx.user), loan, today: appToday() }));
     await patchStatus(
       ctx,

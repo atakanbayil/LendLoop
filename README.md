@@ -53,6 +53,7 @@ Details: [Security](docs/SECURITY.md).
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Decisions](docs/DECISIONS.md)
+- [Invariants](docs/INVARIANTS.md)
 - [Security](docs/SECURITY.md)
 - [Production](docs/PRODUCTION.md)
 

@@ -18,13 +18,13 @@ export const listAvailableTools = publicQuery({
     // isDone is false. The client keeps loading until isDone.
     const result = await activeTools(ctx, args.category).paginate(args.paginationOpts);
 
-    // "Available" means a request could be approved today (D-05). Owner details,
-    // dates and phases stay off the public page (T-1).
+    // "Available" means a request could be approved today (ADR-16). Owner details,
+    // dates and phases stay off the public page (ADR-12).
     const rows = [];
     for (const tool of result.page) {
       const { available } = await availabilityOf(ctx, tool, today);
       if (available) {
-        // The photo (and a seed photo credit) is the only addition; no owner data (T-1).
+        // The photo (and a seed photo credit) is the only addition; no owner data (ADR-12).
         rows.push({ _id: tool._id, name: tool.name, category: tool.category, image: await photoOf(ctx, tool) });
       }
     }
@@ -32,7 +32,7 @@ export const listAvailableTools = publicQuery({
   },
 });
 
-/** The one timezone that defines "today" (D-06). The client uses it to compute the query argument. */
+/** The one timezone that defines "today" (ADR-08). The client uses it to compute the query argument. */
 export const timeZone = publicQuery({
   args: {},
   handler: async () => appTimeZone(),

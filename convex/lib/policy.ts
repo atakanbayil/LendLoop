@@ -84,7 +84,7 @@ export function toolPhaseOf(
   approvedLoans: LoanDates[],
   today: string,
 ): ToolPhase {
-  // R-8: a deleted owner can't lend, so the tool reads as removed. Derived, no write.
+  // ADR-03: a deleted owner can't lend, so the tool reads as removed. Derived, no write.
   if (!tool.active || tool.ownerDeleted) return "removed";
   return busiest(approvedLoans, today)?.phase ?? "available";
 }
@@ -200,7 +200,7 @@ export function canApprove(args: {
   actor: Actor;
   loan: LoanParties;
   toolActive: boolean;
-  /** R-8: the borrower's account was deleted. */
+  /** ADR-03: the borrower's account was deleted. */
   borrowerDeleted?: boolean;
   /** Approved loans of the same tool, excluding this one. */
   otherApproved: LoanDates[];
@@ -274,7 +274,7 @@ export function canCancel(args: {
   );
 }
 
-/** D-01: only the owner declares a return, and only once the loan has started. */
+/** ADR-15: only the owner declares a return, and only once the loan has started. */
 export function canMarkReturned(args: {
   actor: Actor;
   loan: LoanParties;
@@ -303,7 +303,7 @@ export function canMarkReturned(args: {
   return allow;
 }
 
-/** D-08: an owner can't delete a tool while any approved loan is unreturned. */
+/** ADR-17: an owner can't delete a tool while any approved loan is unreturned. */
 export function canDeleteTool(args: {
   actor: Actor;
   tool: { ownerId: string; active: boolean };

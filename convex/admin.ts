@@ -82,7 +82,7 @@ export const automationHealth = adminQuery({
       .take(SKIPPED_SHOWN + 1);
     // The last five runs, newest first: a fixed window by design.
     const recentRuns = await ctx.db.query("automationRuns").order("desc").take(5);
-    // D-13: no clock read here. The client decides "missed" from the time of day
+    // ADR-18: no clock read here. The client decides "missed" from the time of day
     // with lib/automation.isRunMissed and this flag.
     const today = requireToday(args.today);
     // One planned WF2 run a day (plus manual reruns): the day's rows are few.

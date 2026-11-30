@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, MouseEvent } from "react";
 import { cn } from "@/lib/cn";
 
 // Disabled is its own look, not a faded copy of the enabled one: pale fill,
-// dashed border, no shadow, not-allowed cursor (F-1 must not come back).
+// dashed border, no shadow, not-allowed cursor: a disabled button must never look clickable.
 export const buttonVariants = cva(
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800",
   {

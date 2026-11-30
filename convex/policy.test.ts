@@ -66,7 +66,7 @@ describe("T-POL-1 phaseOf at day boundaries", () => {
     });
   }
 
-  test("a returned loan never reads as overdue, whatever the date (INV-05)", () => {
+  test("a returned loan never reads as overdue, whatever the date (INV-04)", () => {
     expect(phaseOf(loan("returned"), "2030-01-01")).toBe("returned");
   });
 });
@@ -84,7 +84,7 @@ describe("T-POL-2 toolPhaseOf", () => {
     expect(toolPhaseOf({ active: true }, [], START)).toBe("available");
   });
 
-  test("an overdue loan is never shown as available after its end date (R-2)", () => {
+  test("an overdue loan is never shown as available after its end date (ADR-16)", () => {
     expect(toolPhaseOf({ active: true }, approved, AFTER)).not.toBe("available");
   });
 
@@ -93,7 +93,7 @@ describe("T-POL-2 toolPhaseOf", () => {
     expect(toolPhaseOf({ active: true }, closed, START)).toBe("available");
   });
 
-  test("R-8: a deleted owner's tool reads as removed", () => {
+  test("ADR-03: a deleted owner's tool reads as removed", () => {
     expect(toolPhaseOf({ active: true, ownerDeleted: true }, [], START)).toBe("removed");
   });
 
@@ -164,7 +164,7 @@ describe("T-POL-3 canApprove at day boundaries", () => {
     }
   });
 
-  test("R-8: a deleted borrower's request can't be approved", () => {
+  test("ADR-03: a deleted borrower's request can't be approved", () => {
     const verdict = canApprove({
       actor: owner,
       loan: loan("requested"),
@@ -296,7 +296,7 @@ describe("T-POL-6 canMarkReturned", () => {
     expect(verdict).toMatchObject({ nextStep: "Cancel the reservation instead." });
   });
 
-  test("D-01: borrower, stranger and admin can't mark returned", () => {
+  test("ADR-15: borrower, stranger and admin can't mark returned", () => {
     for (const actor of [borrower, stranger, admin]) {
       expect(outcome(canMarkReturned({ actor, loan: loan("approved"), today: START }))).toBe(
         "FORBIDDEN",
@@ -379,7 +379,7 @@ describe("T-POL-8 canDeleteTool and canRemoveTool", () => {
     });
   });
 
-  test("R-3: an overdue loan still blocks deletion", () => {
+  test("ADR-17: an overdue loan still blocks deletion", () => {
     const verdict = canDeleteTool({ actor: owner, tool, approvedLoans: [loan("approved")], today: AFTER });
     expect(verdict).toMatchObject({ code: "CONFLICT", nextStep: "Mark it returned first." });
   });

@@ -65,3 +65,17 @@ describe("README setup steps", () => {
     expect(quick).not.toContain("npm install");
   });
 });
+
+describe("docs links", () => {
+  test("every relative link in docs/ and scripts/live/README.md points to a file", () => {
+    const docs = ["docs/ARCHITECTURE.md", "docs/DECISIONS.md", "docs/INVARIANTS.md", "docs/PRODUCTION.md", "docs/SECURITY.md", "scripts/live/README.md"];
+    for (const doc of docs) {
+      const text = readFileSync(join(root, doc), "utf8");
+      for (const [, href] of text.matchAll(/\]\(([^)#\s]+)\)/g)) {
+        if (/^[a-z]+:/.test(href)) continue;
+        const target = join(root, dirname(doc), href);
+        expect({ doc, href, exists: existsSync(target) }).toEqual({ doc, href, exists: true });
+      }
+    }
+  });
+});

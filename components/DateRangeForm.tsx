@@ -11,7 +11,7 @@ export function DateRangeForm({
   today,
   onSubmit,
 }: {
-  /** From useToday (D-13), so the picker and the server agree on the date. */
+  /** From useToday (ADR-18), so the picker and the server agree on the date. */
   today: string;
   onSubmit: (startDate: string, endDate: string) => Promise<void>;
 }) {
