@@ -6,6 +6,7 @@ import { canRemoveTool } from "./lib/policy";
 import { requireToday } from "./lib/today";
 import { adminMutation, adminQuery, fail, refuse } from "./lib/functions";
 import { loanStatus } from "./lib/validators";
+import { capped } from "./lib/paging";
 
 export const allLoans = adminQuery({
   args: {
@@ -18,7 +19,7 @@ export const allLoans = adminQuery({
           .query("loans")
           .withIndex("byStatusStart", (q) => q.eq("status", args.status!))
       : ctx.db.query("loans");
-    return await query.order("desc").paginate(args.paginationOpts);
+    return await query.order("desc").paginate(capped(args.paginationOpts));
   },
 });
 
@@ -28,7 +29,7 @@ export const listUsers = adminQuery({
     const page = await ctx.db
       .query("users")
       .withIndex("byExternalId")
-      .paginate(args.paginationOpts);
+      .paginate(capped(args.paginationOpts));
     return {
       ...page,
       page: page.page.map((user) => ({
@@ -119,7 +120,7 @@ export const failedEvents = adminQuery({
       .query("outbox")
       .withIndex("byStatus", (q) => q.eq("status", "failed"))
       .order("desc")
-      .paginate(args.paginationOpts);
+      .paginate(capped(args.paginationOpts));
     return {
       ...result,
       page: result.page.map((event) => ({
@@ -141,7 +142,7 @@ export const problemReminders = adminQuery({
       .query("reminders")
       .withIndex("byStatusLease", (q) => q.eq("status", args.status))
       .order("desc")
-      .paginate(args.paginationOpts);
+      .paginate(capped(args.paginationOpts));
     return {
       ...result,
       page: result.page.map((reminder) => ({

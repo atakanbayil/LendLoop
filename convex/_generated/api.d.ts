@@ -17,6 +17,7 @@ import type * as lib_dates from "../lib/dates.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_hmac from "../lib/hmac.js";
 import type * as lib_http from "../lib/http.js";
+import type * as lib_paging from "../lib/paging.js";
 import type * as lib_photos from "../lib/photos.js";
 import type * as lib_policy from "../lib/policy.js";
 import type * as lib_today from "../lib/today.js";
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   "lib/functions": typeof lib_functions;
   "lib/hmac": typeof lib_hmac;
   "lib/http": typeof lib_http;
+  "lib/paging": typeof lib_paging;
   "lib/photos": typeof lib_photos;
   "lib/policy": typeof lib_policy;
   "lib/today": typeof lib_today;

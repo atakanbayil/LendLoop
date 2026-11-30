@@ -258,3 +258,19 @@ describe("overdue reminders", () => {
     expect(await runWf2(t, "run-2")).toBe(0);
   });
 });
+
+describe("every client page size goes through capped()", () => {
+  test("no query passes paginationOpts to paginate() without capping it", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const dir = join(process.cwd(), "convex");
+    const uncapped = readdirSync(dir)
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.endsWith(".helpers.ts"))
+      .flatMap((file) =>
+        [...readFileSync(join(dir, file), "utf8").matchAll(/\.paginate\(([^)]*)/g)]
+          .filter((m) => /paginationOpts/.test(m[1]) && !/^capped\(/.test(m[1].trim()))
+          .map((m) => `${file}: .paginate(${m[1]})`),
+      );
+    expect(uncapped).toEqual([]);
+  });
+});

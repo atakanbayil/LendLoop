@@ -23,6 +23,7 @@ import { canDeleteTool, canEditTool, canRemoveTool, canRequestTool, type Actor }
 import { requireToday } from "./lib/today";
 import { fail, refuse, requireUser, userAction, userMutation, userQuery } from "./lib/functions";
 import { category, condition, imageCredit } from "./lib/validators";
+import { capped } from "./lib/paging";
 
 function cleanName(name: string): string {
   const trimmed = name.trim();
@@ -66,7 +67,7 @@ export const list = userQuery({
   args: { category: v.optional(category), today: v.string(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     const today = requireToday(args.today);
-    const result = await activeTools(ctx, args.category).paginate(args.paginationOpts);
+    const result = await activeTools(ctx, args.category).paginate(capped(args.paginationOpts));
     const owners = new Map<string, Doc<"users"> | null>();
     const rows = [];
     for (const tool of result.page) {
@@ -107,7 +108,7 @@ export const mine = userQuery({
     const result = await ctx.db
       .query("tools")
       .withIndex("byOwner", (q) => q.eq("ownerId", ctx.user._id))
-      .paginate(args.paginationOpts);
+      .paginate(capped(args.paginationOpts));
     const rows = [];
     for (const tool of result.page) {
       const approved = tool.active ? await openLoansOf(ctx, tool._id) : [];

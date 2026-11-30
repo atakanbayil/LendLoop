@@ -19,6 +19,7 @@ import {
   type Actor,
 } from "./lib/policy";
 import { loanStatus } from "./lib/validators";
+import { capped } from "./lib/paging";
 
 type EventType = Doc<"outbox">["type"];
 
@@ -272,7 +273,7 @@ async function loanPage(
       : ctx.db
           .query("loans")
           .withIndex("byBorrower", (q) => q.eq("borrowerId", ctx.user._id));
-    return decorate(ctx, await query.order("desc").paginate(paginationOpts), today);
+    return decorate(ctx, await query.order("desc").paginate(capped(paginationOpts)), today);
   }
   const query = status
     ? ctx.db
@@ -283,7 +284,7 @@ async function loanPage(
     : ctx.db
         .query("loans")
         .withIndex("byOwner", (q) => q.eq("ownerId", ctx.user._id));
-  return decorate(ctx, await query.order("desc").paginate(paginationOpts), today);
+  return decorate(ctx, await query.order("desc").paginate(capped(paginationOpts)), today);
 }
 
 /**
