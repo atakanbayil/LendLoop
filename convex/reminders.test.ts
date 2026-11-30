@@ -340,6 +340,17 @@ describe("reminders", () => {
     expect(after.lastRun?.runId).toBe("run-finished");
   });
 
+  test("a run that stopped at its page limit shows in the Automation tab", async () => {
+    const { t } = await overdueLoan();
+    const admin = await seedUser(t, { id: "user_admin2", email: "admin2@example.test", first: "Admin", last: "Two", svixId: "svix_admin2" });
+    await t.mutation(internal.users.setRole, { email: "admin2@example.test", role: "admin" });
+    await t.mutation(internal.reminders.finish, {
+      requestId: "finish-limit", runId: "run-limit", due: 3000, sent: 3000, failed: 0, uncertain: 0, hasMore: true, ts: Date.now(),
+    });
+    const health = await admin.query(api.admin.automationHealth, { today: appToday() });
+    expect(health.lastRun).toMatchObject({ runId: "run-limit", due: 3000, hasMore: true });
+  });
+
   test("activity returns the newest of 12 reminders first", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T10:00:00+03:00"));
