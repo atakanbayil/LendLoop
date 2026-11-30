@@ -1,12 +1,20 @@
 import type { WorkId } from "@convex-dev/workpool";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import * as adminModule from "./admin";
 import { addDays, appToday } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
 import wf1 from "../n8n/wf1-request-notify.json";
 
+// The workpool schedules its own run of sendEvent. With real timers that run
+// fires whenever the machine is slow enough (it did on CI) and adds a fetch the
+// test did not make. Fake timers keep scheduled work parked until a test asks.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
