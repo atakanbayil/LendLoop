@@ -106,3 +106,20 @@ describe("constantTimeEqual", () => {
     expect(await constantTimeEqual("", "Bearer abc")).toBe(false);
   });
 });
+
+describe("mock inbox route", () => {
+  test("accepts only its bearer token", async () => {
+    const { setup } = await import("./test.helpers");
+    const t = setup();
+    const send = (authorization: string) =>
+      t.fetch("/mock-inbox", {
+        method: "POST",
+        headers: { authorization, "idempotency-key": "k1", "content-type": "application/json" },
+        body: JSON.stringify({ to: "a@example.test", subject: "s", text: "t" }),
+      });
+    expect((await send("Bearer wrong")).status).toBe(401);
+    expect((await send("Bearer test-mock-token-and-more")).status).toBe(401);
+    expect((await send("")).status).toBe(401);
+    expect((await send("Bearer test-mock-token")).status).toBe(200);
+  });
+});
