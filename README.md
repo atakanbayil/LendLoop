@@ -37,6 +37,23 @@ Each step only asks for values that an earlier step produced.
 8. **Clerk webhook**: in Clerk, add `https://<deployment>.convex.site/clerk-webhook` for `user.created`, `user.updated` and `user.deleted`. Then `npx convex env set CLERK_WEBHOOK_SECRET <its signing secret>`.
 9. **First admin**: `npm run dev`, open http://localhost:3000 and sign up. Then `npx convex run users:setRole '{"email":"<your email>","role":"admin"}'`.
 
+## Environment variables
+
+Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/.env.example). Secrets n8n uses (both HMAC secrets, the mock inbox token, a Resend key) are n8n credentials, created by `scripts/n8n-import.mjs`, not variables.
+
+| Variable | Lives in | Set by |
+|---|---|---|
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | `.env.local` | you, step 2 |
+| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | `npx convex dev`, step 3 |
+| `CLERK_JWT_ISSUER_DOMAIN` | Convex | you, step 3 |
+| `HMAC_SECRET_OUT`, `HMAC_SECRET_IN`, `MOCK_INBOX_TOKEN`, `APP_TIMEZONE` | Convex | `scripts/convex-secrets.mjs`, step 4 |
+| `N8N_WF1_URL` | Convex | you, step 6 |
+| `CLERK_WEBHOOK_SECRET` | Convex | you, step 8 |
+| `HMAC_SECRET_IN_PREVIOUS` | Convex | `convex-secrets.mjs --rotate`, during a rotation only |
+| `ALLOW_TEST_HELPERS` | Convex | you, for seeding a dev deployment only; remove it afterwards |
+| `N8N_HOST`, `N8N_PROTOCOL`, `N8N_WEBHOOK_URL`, `N8N_PROXY_HOPS`, `N8N_ENCRYPTION_KEY` | `n8n/.env` | `scripts/n8n-env.mjs`, step 5 (the key once, never replaced) |
+| `GENERIC_TIMEZONE`, `TZ`, `EXECUTIONS_DATA_SAVE_ON_SUCCESS`, `EXECUTIONS_DATA_SAVE_ON_ERROR`, `EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS`, `EXECUTIONS_DATA_PRUNE`, `EXECUTIONS_DATA_MAX_AGE` | `n8n/.env` | fixed values copied from `n8n/.env.example` |
+
 ## Tests
 
 `npm test` runs the unit tests with vitest and convex-test; `npm run lint` and `npm run typecheck` (app and `convex/`) complete what CI runs on every push (`.github/workflows/ci.yml`, which also builds and scans for secrets). On a local dev deployment with `ALLOW_TEST_HELPERS=true`, `npm run seed` (Python 3.9+, standard library only) creates 10 Clerk test users and 22 tools, and uploads a Wikimedia Commons photo for each into Convex storage; sign in as `owner+clerk_test@example.com`, `borrower+…` or `admin+…` with code 424242. Turn the test helpers off again right after seeding: `npx convex env remove ALLOW_TEST_HELPERS`. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the accounts above and are not claimed by `npm test`.
