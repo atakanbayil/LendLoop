@@ -4,7 +4,7 @@ import { Info } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass, labelClass } from "@/components/ui/field";
-import { addDays } from "@/convex/lib/dates";
+import { latestEnd } from "@/convex/lib/dates";
 import { checkDates } from "@/convex/lib/policy";
 
 export function DateRangeForm({
@@ -19,7 +19,8 @@ export function DateRangeForm({
   const [endDate, setEndDate] = useState(today);
   const [pending, setPending] = useState(false);
   const ruleId = useId();
-  const maxEnd = addDays(startDate, 30);
+  // The picker stops at the same last day checkDates allows (ADR-19).
+  const maxEnd = latestEnd(startDate);
   // Same date rules the request mutation runs (INV-07, INV-12).
   const dates = checkDates(startDate, endDate, today);
 

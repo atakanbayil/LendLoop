@@ -73,6 +73,7 @@ describe("crons do not depend on the UTC wall clock", () => {
     }
     const expiry = jobs.find((job) => job.name === "expireRequests")?.schedule;
     expect(expiry).toMatchObject({ type: "interval" });
-    expect((expiry as { seconds: number }).seconds).toBeLessThanOrEqual(3600);
+    const every = expiry as { seconds?: number; minutes?: number; hours?: number };
+    expect((every.seconds ?? 0) + (every.minutes ?? 0) * 60 + (every.hours ?? 0) * 3600).toBeLessThanOrEqual(3600);
   });
 });

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { withReceipt } from "./receipts";
-import { appToday } from "./lib/dates";
+import { appToday, isBefore } from "./lib/dates";
 
 const LEASE_MS = 15 * 60 * 1000;
 
@@ -44,6 +44,7 @@ export const due = internalMutation({
       const candidates = await ctx.db
         .query("loans")
         .withIndex("byStatusEnd", (q) =>
+          // Index bound: ISO days sort as strings (lib/dates.ts), so lt is isBefore.
           q.eq("status", "approved").lt("endDate", today),
         )
         .take(101);
@@ -119,7 +120,7 @@ export const claim = internalMutation({
       const today = appToday();
       const loan = await ctx.db.get(loanId);
       const overdue = Boolean(
-        loan && loan.status === "approved" && loan.endDate < today,
+        loan && loan.status === "approved" && isBefore(loan.endDate, today),
       );
       const expectedKey = loan ? `rem:${loan._id}:${today}` : "";
       if (

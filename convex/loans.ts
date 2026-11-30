@@ -401,6 +401,7 @@ export const expireRequests = internalMutation({
     const due = await ctx.db
       .query("loans")
       .withIndex("byStatusStart", (q) =>
+        // Index bound: ISO days sort as strings (lib/dates.ts), so lt is isBefore.
         q.eq("status", "requested").lt("startDate", today),
       )
       .take(100);

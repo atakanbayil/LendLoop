@@ -1,4 +1,4 @@
-import { appToday, daySpan, isISODate } from "./dates";
+import { appToday, isISODate, isWithinOneDay } from "./dates";
 import { fail } from "./functions";
 
 /**
@@ -9,7 +9,7 @@ import { fail } from "./functions";
  * a query; mutations keep using server time for every guard.
  */
 export function requireToday(today: string): string {
-  if (!isISODate(today) || Math.abs(daySpan(appToday(), today)) > 1) {
+  if (!isISODate(today) || !isWithinOneDay(appToday(), today)) {
     fail("INVALID_INPUT", "Refresh the page: the date is out of range.");
   }
   return today;
