@@ -1,4 +1,5 @@
 {
+  "id": "llWf2Overdue0001",
   "name": "LendLoop overdue reminders",
   "nodes": [
     {
@@ -416,6 +417,6 @@
     "Page done": { "main": [[{ "node": "Next page?", "type": "main", "index": 0 }]] },
     "Next page?": { "main": [[{ "node": "Due body", "type": "main", "index": 0 }], [{ "node": "Finish body", "type": "main", "index": 0 }]] }
   },
-  "settings": { "executionOrder": "v1", "timezone": "Europe/Istanbul" },
+  "settings": { "executionOrder": "v1", "errorWorkflow": "llWf0ErrorHndlr1", "timezone": "Europe/Istanbul" },
   "pinData": {}
 }

@@ -269,3 +269,14 @@ Context: Three changes act on other people's data or rights: an admin removes so
 Decision: An `auditLog` table holds one row per change: the action, the actor (an admin's user id, or `deployment` for `npx convex run`, which runs with the deployment key and has no user), the target user or tool, the value before and after, the reason where there is one, and the time. `recordAudit` (`convex/lib/audit.ts`) writes it inside the mutation that makes the change, after the change, so both commit or neither does, and a refused change records nothing. A repeat that changes nothing records nothing. No public function patches or deletes a row. A removed tool also keeps `removedByAdmin`. Admins read the log in the Audit tab (`admin.auditLog`), newest first, with names and no email.
 Limits: append-only holds for the app, not for someone with the deployment key, who can edit any table from the dashboard. Production would ship the rows to a store the app can't rewrite (docs/PRODUCTION.md). Owner actions on their own listings and loans are not here: the loan rows and the outbox already record those.
 Consequences: `convex/audit.test.ts` T-AUDIT-1 to T-AUDIT-7.
+
+## ADR-28 The import sets up n8n completely: fixed ids, the error workflow, the timezone, publishing
+
+Status: Accepted
+
+Recorded on 2026-12-01.
+
+Context: After `n8n-import.mjs` the reviewer still had to publish three workflows by hand, in the right order, and pick WF0 as the error workflow of WF1 and WF2 in each one's settings. A missed step failed silently: a workflow without its error workflow reports nothing. A second import added copies of the workflows. WF2's schedule timezone was written into its JSON, so a different `APP_TIMEZONE` in Convex moved the reminder run to another day boundary without warning.
+Decision: Each exported workflow has a fixed 16-character id, like the credentials. WF1 and WF2 name WF0's id in `settings.errorWorkflow`, so the link is in the export itself. The import overwrites by id, sets WF2's `settings.timezone` to the Convex `APP_TIMEZONE` (refusing a zone that is not a valid IANA name), and then publishes WF0, WF1 and WF2 in that order with `n8n publish:workflow`, because n8n unpublishes a workflow it re-imports. Without real Config values (no `--local` or `--convex-site`) it does not publish.
+Verified on n8n 2.48.7 in a throwaway container: import keeps the id and the error workflow, a second import overwrites, publishing fails while a named credential is missing, and a re-import unpublishes.
+Consequences: Quick start step 10 does what steps 10 and 11 did; an n8n set up before this change keeps its old copies under other ids. `scripts/setup-scripts.test.ts` and `scripts/wf2-graph.test.ts` check the ids, the link, the timezone and the publish order.

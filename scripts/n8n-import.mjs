@@ -11,6 +11,10 @@
 //
 // Without --local or --convex-site the Config nodes keep their placeholders and
 // are filled in the n8n UI.
+//
+// Workflows have fixed ids, so a re-import overwrites them. n8n unpublishes a
+// workflow it re-imports, so every import ends by publishing all three, error
+// handler first. WF2's schedule timezone is set from the Convex APP_TIMEZONE.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -49,6 +53,34 @@ export function configure(workflow, values) {
 }
 export const WORKFLOWS = ["wf0-error", "wf1-request-notify", "wf2-overdue"];
 
+/** The ids in the exported files. WF1 and WF2 name WF0's id as their error workflow. */
+export const WORKFLOW_IDS = {
+  "wf0-error": "llWf0ErrorHndlr1",
+  "wf1-request-notify": "llWf1ReqNotify01",
+  "wf2-overdue": "llWf2Overdue0001",
+};
+
+/** Error handler first: WF1 and WF2 are never live without the workflow that reports their failures. */
+export function publishOrder() {
+  return WORKFLOWS.map((name) => WORKFLOW_IDS[name]);
+}
+
+/**
+ * A copy of the workflow whose schedule runs in `timeZone`, the one Convex uses
+ * for "today" (ADR-08). Only a workflow that already sets a timezone (WF2) gets it.
+ */
+export function withTimezone(workflow, timeZone) {
+  try {
+    if (!timeZone) throw new Error("empty");
+    new Intl.DateTimeFormat("en", { timeZone });
+  } catch {
+    throw new Error(`APP_TIMEZONE is not a valid IANA timezone: "${timeZone}". Run node scripts/convex-secrets.mjs.`);
+  }
+  const copy = structuredClone(workflow);
+  if (copy.settings?.timezone !== undefined) copy.settings.timezone = timeZone;
+  return copy;
+}
+
 /** The credential export n8n imports. Fixed ids, so a re-import overwrites. */
 export function credentials({ out, inbound, notifierToken }) {
   return [
@@ -85,12 +117,21 @@ function main(argv) {
   }
   if (only !== "credentials") {
     const values = configValues(argv, process.env);
+    const timeZone = convexValue("APP_TIMEZONE");
     for (const name of WORKFLOWS) {
-      const workflow = JSON.parse(readFileSync(join(root, "n8n", `${name}.json`), "utf8"));
+      const workflow = withTimezone(JSON.parse(readFileSync(join(root, "n8n", `${name}.json`), "utf8")), timeZone);
       const body = JSON.stringify(values ? configure(workflow, values) : workflow);
       inContainer(`cat > /tmp/${name}.json && n8n import:workflow --input=/tmp/${name}.json; rc=$?; rm -f /tmp/${name}.json; exit $rc`, body);
     }
     console.log(values ? `Config nodes set: Convex ${values.convexSite}, notifier ${values.notifyUrl}` : "Config nodes keep their placeholders: fill them in the n8n UI.");
+    console.log(`WF2 schedule timezone: ${timeZone}`);
+    // Placeholders can't send anything, so publish only with real Config values.
+    if (values) {
+      for (const id of publishOrder()) inContainer(`n8n publish:workflow --id=${id}`, "");
+      console.log("Published: LendLoop error handler, LendLoop request notify, LendLoop overdue reminders");
+    } else {
+      console.log("Not published: fill the Config nodes, then publish the error handler first.");
+    }
   }
 }
 
