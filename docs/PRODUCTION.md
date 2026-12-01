@@ -10,6 +10,7 @@ This repository is a neighbourhood-scale demo. The items below are the productio
 - Run n8n in queue mode with Postgres, and back that database up. The demo uses the default sqlite volume.
 - Send mail from a verified domain with SPF and DKIM. Resend's onboarding address can only mail the account owner. Mock mode is the demo default.
 - Decide retention for loans, outbox rows, and n8n error executions. Receipts already expire after 10 minutes, webhook receipts after 7 days, and mock inbox rows after 24 hours.
+- Ship `auditLog` rows (ADR-27) to a store the app can't rewrite, such as an append-only bucket with object lock or a log service, and alert on `role.changed`. In the app the log is append-only; someone holding the deployment key can still edit it from the dashboard.
 - Use separate Convex deployments, Clerk instances, HMAC secrets, and n8n credentials for staging and production.
 - If Convex is unreachable, that day's WF2 run fails and WF0 reports it (the Automation tab also warns after 10:30). The next daily run sends that day's reminders; the key `rem:{loanId}:{day}` keeps a manual re-run from sending twice.
 - WF1 currently answers after the email send. At a larger volume, acknowledge first and add a Convex claim with the same lease and watchdog used for reminders.

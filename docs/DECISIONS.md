@@ -258,3 +258,14 @@ Context: ADR-03 creates user rows only from Clerk's `user.created` webhook. On a
 Decision: The email and name come from the session token: in Clerk, Sessions → Customize session token adds `"email": "{{user.primary_email_address}}"` and `"name": "{{user.full_name}}"` next to the Convex integration's `aud`. When a signed-in caller has no row, the app layout calls `users.ensure` once. It creates the row from those signed claims with role `user` and `clerkVersion` 0, so any later webhook update or deletion wins. It refuses when the token has no email (and says what to configure), when the email belongs to another row, and when the account was deleted; it never changes an existing row. The webhook stays the source of updates and deletions where Clerk can reach Convex.
 Alternative: fetching the user from Clerk's Backend API in an action needs `CLERK_SECRET_KEY`, a full-admin key, in the Convex environment too. The signed token needs no new secret. Taking the email from the browser was rejected: anyone could claim another address.
 Consequences: a local setup works without the webhook; an email change made in Clerk reaches a local Convex only through the webhook, so locally the first email stays. `convex/clerk.test.ts` T-CLERK-8 to T-CLERK-11 show the behaviour.
+
+## ADR-27 Privileged changes are recorded in an append-only audit log
+
+Status: Accepted
+
+Recorded on 2026-12-01.
+
+Context: Three changes act on other people's data or rights: an admin removes someone's listing, an admin marks someone a Trusted Lender (or takes it back), and the deployment makes someone an admin (`users:setRole`). Before this record none of them said who made the change or when; a removed tool kept the reason only. A team that answers to auditors needs that answer from the data, not from memory.
+Decision: An `auditLog` table holds one row per change: the action, the actor (an admin's user id, or `deployment` for `npx convex run`, which runs with the deployment key and has no user), the target user or tool, the value before and after, the reason where there is one, and the time. `recordAudit` (`convex/lib/audit.ts`) writes it inside the mutation that makes the change, after the change, so both commit or neither does, and a refused change records nothing. A repeat that changes nothing records nothing. No public function patches or deletes a row. A removed tool also keeps `removedByAdmin`. Admins read the log in the Audit tab (`admin.auditLog`), newest first, with names and no email.
+Limits: append-only holds for the app, not for someone with the deployment key, who can edit any table from the dashboard. Production would ship the rows to a store the app can't rewrite (docs/PRODUCTION.md). Owner actions on their own listings and loans are not here: the loan rows and the outbox already record those.
+Consequences: `convex/audit.test.ts` T-AUDIT-1 to T-AUDIT-7.

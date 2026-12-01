@@ -20,7 +20,7 @@ Secrets live in `.env.local`, the Convex deployment environment, and n8n credent
 
 ## RBAC
 
-Public Convex functions are built from the wrappers in `convex/lib/functions.ts`. A missing identity is `UNAUTHENTICATED`. A missing or deleted user row is `NOT_PROVISIONED`. A non-admin on an admin function is `FORBIDDEN`. The one exception to "a user row first" is `users.ensure` (`signedInMutation`): a signed-in caller with no row gets one, built only from the Clerk-signed session token's `sub`, `email` and `name` claims, never from anything the browser sends, with role `user`; it never changes or revives an existing row (ADR-26; `convex/clerk.test.ts` T-CLERK-8 to T-CLERK-11). The UI hides links. It is not the enforcement point.
+Public Convex functions are built from the wrappers in `convex/lib/functions.ts`. A missing identity is `UNAUTHENTICATED`. A missing or deleted user row is `NOT_PROVISIONED`. A non-admin on an admin function is `FORBIDDEN`. The one exception to "a user row first" is `users.ensure` (`signedInMutation`): a signed-in caller with no row gets one, built only from the Clerk-signed session token's `sub`, `email` and `name` claims, never from anything the browser sends, with role `user`; it never changes or revives an existing row (ADR-26; `convex/clerk.test.ts` T-CLERK-8 to T-CLERK-11). The UI hides links. It is not the enforcement point. Privileged changes (an admin removing a listing, the Trusted Lender flag, a role change from the deployment) each write an `auditLog` row in the same transaction: who, what, before and after, when (ADR-27; `convex/audit.test.ts`).
 
 ## File uploads
 
