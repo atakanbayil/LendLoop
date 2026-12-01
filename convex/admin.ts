@@ -1,6 +1,8 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { cancelReservations, declineOpenRequests } from "./loans";
+import { recordAudit } from "./lib/audit";
 import { dropPhoto } from "./lib/photos";
 import { canRemoveTool } from "./lib/policy";
 import { requireToday } from "./lib/today";
@@ -54,10 +56,17 @@ export const removeListing = adminMutation({
     if (!tool) fail("NOT_FOUND");
     const verdict = canRemoveTool({ actor: { id: ctx.user._id, role: ctx.user.role }, tool });
     refuse(verdict);
-    await ctx.db.patch(tool._id, { active: false, removedBy: reason });
+    await ctx.db.patch(tool._id, { active: false, removedBy: reason, removedByAdmin: ctx.user._id });
     await dropPhoto(ctx, tool);
     await declineOpenRequests(ctx, tool._id, ctx.user._id);
     await cancelReservations(ctx, tool._id, ctx.user._id);
+    await recordAudit(ctx, {
+      action: "listing.removed",
+      actor: "admin",
+      actorId: ctx.user._id,
+      targetToolId: tool._id,
+      detail: reason,
+    });
   },
 });
 
@@ -66,7 +75,58 @@ export const setTrustedLender = adminMutation({
   handler: async (ctx, args) => {
     const user = await ctx.db.get(args.userId);
     if (!user) fail("NOT_FOUND");
+    // A repeat is not a change: nothing to patch, nothing to record (ADR-27).
+    if (user.trustedLender === args.trusted) return;
     await ctx.db.patch(user._id, { trustedLender: args.trusted });
+    await recordAudit(ctx, {
+      action: "lender.trust_changed",
+      actor: "admin",
+      actorId: ctx.user._id,
+      targetUserId: user._id,
+      from: String(user.trustedLender),
+      to: String(args.trusted),
+    });
+  },
+});
+
+/** What the Audit tab names a change made with the deployment key. */
+export const DEPLOYMENT_ACTOR = "Deployment (CLI)";
+
+/**
+ * Privileged changes, newest first, one page at a time (ADR-27). Names only:
+ * the log stores ids, and no email leaves this query.
+ */
+export const auditLog = adminQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const result = await ctx.db
+      .query("auditLog")
+      .withIndex("byAt")
+      .order("desc")
+      .paginate(capped(args.paginationOpts));
+    const names = new Map<string, string>();
+    const nameOf = async (id: Id<"users"> | Id<"tools"> | undefined) => {
+      if (id === undefined) return null;
+      if (!names.has(id)) {
+        const row = await ctx.db.get(id);
+        names.set(id, row?.name ?? "Unknown");
+      }
+      return names.get(id) ?? null;
+    };
+    const page = [];
+    for (const entry of result.page) {
+      page.push({
+        _id: entry._id,
+        action: entry.action,
+        actorName: entry.actor === "deployment" ? DEPLOYMENT_ACTOR : await nameOf(entry.actorId),
+        targetName: await nameOf(entry.targetUserId ?? entry.targetToolId),
+        from: entry.from ?? null,
+        to: entry.to ?? null,
+        detail: entry.detail ?? null,
+        at: entry.at,
+      });
+    }
+    return { ...result, page };
   },
 });
 

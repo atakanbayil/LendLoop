@@ -82,7 +82,7 @@ describe("README setup steps", () => {
   });
 
   test("every Quick start step but the demo has a copyable block and a Check line", () => {
-    expect(steps.length).toBe(15);
+    expect(steps.length).toBe(14);
     for (const step of steps.slice(0, -1)) {
       const title = /\*\*(.+?)\*\*/.exec(step)?.[1];
       expect({ title, block: /^ *```(bash|json|text)$/m.test(step), check: /^ *Check: \S/m.test(step) }).toEqual({ title, block: true, check: true });
@@ -104,7 +104,7 @@ describe("README setup steps", () => {
       "npx convex env set N8N_WF1_URL http://127.0.0.1:5678/webhook/lendloop-events",
       "http://localhost:5678",
       "node scripts/n8n-import.mjs --local",
-      "LendLoop error handler** and click Publish",
+      "Published: LendLoop error handler",
       "npm run dev",
       "users:setRole",
       "npx convex env set ALLOW_TEST_HELPERS true",
@@ -132,7 +132,7 @@ describe("README setup steps", () => {
     expect(readme.trimEnd().endsWith(trouble.trimEnd())).toBe(true);
     expect(trouble).toContain("| Symptom | Likely cause | What to do |");
     for (const symptom of [
-      "secure cookie", "greyed out", "first push", "lsof -nP", "keeps restarting", "No notification arrives",
+      "secure cookie", "Cannot publish workflow", "first push", "lsof -nP", "keeps restarting", "No notification arrives",
       "NOT_FOUND", "`npm run seed` refuses", "Loading…", "another compose project", "new URL", "Python 3 is missing",
     ]) {
       expect({ symptom, covered: trouble.toLowerCase().includes(symptom.toLowerCase()) }).toEqual({ symptom, covered: true });

@@ -27,8 +27,12 @@ function targets(workflow: Workflow, node: string, output = 0): string[] {
   return (workflow.connections[node]?.main?.[output] ?? []).map((edge) => edge.node);
 }
 
+/** The one error workflow id an export may name: WF0's fixed id (scripts/n8n-import.mjs). */
+const WF0_ID = "llWf0ErrorHndlr1";
+
 function assertCrypto(workflow: Workflow) {
-  expect(workflow.settings?.errorWorkflow).toBeUndefined();
+  // Only WF0's fixed id: an id from one n8n install means nothing in another.
+  expect([undefined, WF0_ID]).toContain(workflow.settings?.errorWorkflow);
   for (const node of workflow.nodes) {
     expect(node.settings?.errorWorkflow).toBeUndefined();
     if (node.type !== "n8n-nodes-base.crypto") continue;
@@ -38,7 +42,7 @@ function assertCrypto(workflow: Workflow) {
 }
 
 describe("n8n graphs", () => {
-  test("WF2 edges, crypto credentials, and no named error workflow", () => {
+  test("WF2 edges, crypto credentials, and no error workflow but WF0", () => {
     const workflow = load("wf2-overdue.json");
     expect(targets(workflow, "Claim")).toContain("IF claimed");
     expect(targets(workflow, "IF claimed", 1)).toContain("Set Outcome");
@@ -67,7 +71,7 @@ describe("n8n graphs", () => {
     assertCrypto(workflow);
   });
 
-  test("WF1 and WF0 use Crypto v2 credentials and no named error workflow", () => {
+  test("WF1 and WF0 use Crypto v2 credentials and no error workflow but WF0", () => {
     assertCrypto(load("wf1-request-notify.json"));
     assertCrypto(load("wf0-error.json"));
   });

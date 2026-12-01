@@ -37,6 +37,8 @@ export default defineSchema({
     description: v.string(),
     active: v.boolean(),
     removedBy: v.optional(v.string()),
+    /** The admin who removed the listing (ADR-27); `removedBy` holds the reason. */
+    removedByAdmin: v.optional(v.id("users")),
     imageId: v.optional(v.id("_storage")),
     imageCredit: v.optional(imageCredit),
     createdAt: v.number(),
@@ -129,6 +131,27 @@ export default defineSchema({
   })
     .index("byRunId", ["runId"])
     .index("byDate", ["date"]),
+
+  /**
+   * Append-only record of privileged changes (ADR-27). Written in the same
+   * transaction as the change; no public function patches or deletes a row.
+   */
+  auditLog: defineTable({
+    action: v.union(
+      v.literal("role.changed"),
+      v.literal("lender.trust_changed"),
+      v.literal("listing.removed"),
+    ),
+    /** "deployment" is a change run with the deployment key (`npx convex run`), which has no user. */
+    actor: v.union(v.literal("admin"), v.literal("deployment")),
+    actorId: v.optional(v.id("users")),
+    targetUserId: v.optional(v.id("users")),
+    targetToolId: v.optional(v.id("tools")),
+    from: v.optional(v.string()),
+    to: v.optional(v.string()),
+    detail: v.optional(v.string()),
+    at: v.number(),
+  }).index("byAt", ["at"]),
 
   mockInbox: defineTable({
     idempotencyKey: v.string(),

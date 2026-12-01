@@ -150,9 +150,12 @@ http.route({
   path: "/mock-inbox",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    // The demo's stand-in for a mail provider. Unset MOCK_INBOX_TOKEN switches it
+    // off: the route then answers like a path that does not exist.
     const token = process.env.MOCK_INBOX_TOKEN;
+    if (!token) return json(404, { error: "not_found" });
     const authorization = request.headers.get("authorization") ?? "";
-    if (!token || !(await constantTimeEqual(authorization, `Bearer ${token}`))) {
+    if (!(await constantTimeEqual(authorization, `Bearer ${token}`))) {
       return json(401, { error: "unauthorized" });
     }
     const idempotencyKey = request.headers.get("idempotency-key");

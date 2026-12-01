@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { recordAudit } from "./lib/audit";
 import { fail, publicQuery, requireUser, signedInMutation } from "./lib/functions";
 import { role } from "./lib/validators";
 
@@ -205,6 +206,15 @@ export const setRole = internalMutation({
       .withIndex("byEmail", (q) => q.eq("email", args.email))
       .unique();
     if (!user || user.deletedAt !== undefined) fail("NOT_FOUND");
+    if (user.role === args.role) return;
     await ctx.db.patch(user._id, { role: args.role });
+    // Internal: only the deployment key reaches it (`npx convex run`), so there is no user to name (ADR-27).
+    await recordAudit(ctx, {
+      action: "role.changed",
+      actor: "deployment",
+      targetUserId: user._id,
+      from: user.role,
+      to: args.role,
+    });
   },
 });

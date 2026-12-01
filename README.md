@@ -25,7 +25,7 @@ Node 24 LTS (`.nvmrc` pins the tested version), Docker, Python 3.9+ (for the see
 
 ## Quick start
 
-Run every command from the repository root, in three terminals: terminal 1 runs `npx convex dev` (from step 5) and terminal 3 runs `npm run dev` (from step 12); both stay busy. Terminal 2 runs everything else. Each step uses only values an earlier step produced.
+Run every command from the repository root, in three terminals: terminal 1 runs `npx convex dev` (from step 5) and terminal 3 runs `npm run dev` (from step 11); both stay busy. Terminal 2 runs everything else. Each step uses only values an earlier step produced.
 
 1. **Tools.** Check Node, Docker and Python. With nvm, `nvm install` reads `.nvmrc` first.
 
@@ -119,31 +119,23 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
 
    Check: after the form, n8n asks optional "Customize n8n to you" questions (Get started works with none answered) and opens; http://localhost:5678/home/workflows shows an empty Overview.
 
-10. **Credentials and workflows.** Import the three credentials (read from the Convex environment) and WF0, WF1 and WF2. `--local` also fills every Config node with the local Convex and mock inbox URLs, so nothing is edited by hand.
+10. **Credentials and workflows.** Import the three credentials (read from the Convex environment) and WF0, WF1 and WF2, then publish them, the error handler first. `--local` also fills every Config node with the local Convex and mock inbox URLs, so nothing is edited by hand. WF1 and WF2 already name the error handler as their error workflow, and WF2's schedule takes the Convex `APP_TIMEZONE`.
 
     ```bash
     node scripts/n8n-import.mjs --local
     ```
 
-    Check: it prints `Config nodes set: Convex http://host.docker.internal:3211, notifier http://host.docker.internal:3211/mock-inbox`, and the n8n Overview lists LendLoop error handler, LendLoop request notify and LendLoop overdue reminders.
+    Check: it prints `Config nodes set: Convex http://host.docker.internal:3211, notifier http://host.docker.internal:3211/mock-inbox`, `WF2 schedule timezone: Europe/Istanbul` and `Published: LendLoop error handler, LendLoop request notify, LendLoop overdue reminders`; http://localhost:5678/home/workflows lists all three as Published.
 
-11. **Publish, in this order.** An error workflow can be chosen only once it is published. Open **LendLoop error handler** and click Publish, then Publish again in the dialog. Then open **LendLoop request notify**, choose Settings in the `…` menu next to its name, set "Error Workflow (to notify when this one errors)" to LendLoop error handler, Save, and Publish twice as before; do the same for **LendLoop overdue reminders**.
-
-    ```text
-    http://localhost:5678/home/workflows
-    ```
-
-    Check: the Overview shows all three workflows as Published.
-
-12. **The app.** In terminal 3, start Next.js.
+11. **The app.** In terminal 3, start Next.js.
 
     ```bash
     npm run dev
     ```
 
-    Check: it prints `Ready`, and http://localhost:3000 shows the public tool list (empty until step 14).
+    Check: it prints `Ready`, and http://localhost:3000 shows the public tool list (empty until step 13).
 
-13. **First admin.** Open http://localhost:3000 and sign up with your email. Clerk's webhook can't reach a local Convex, so this path has none: your first signed-in page creates your Convex user from the session token (step 3). Then, in terminal 2, make yourself admin.
+12. **First admin.** Open http://localhost:3000 and sign up with your email. Clerk's webhook can't reach a local Convex, so this path has none: your first signed-in page creates your Convex user from the session token (step 3). Then, in terminal 2, make yourself admin.
 
     ```bash
     npx convex run users:setRole '{"email":"you@example.com","role":"admin"}'
@@ -151,7 +143,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
 
     Check: after a reload, the navigation shows Admin.
 
-14. **Seed.** Switch the test helpers on, create 10 Clerk test users and 22 tools with photos, and switch them off again.
+13. **Seed.** Switch the test helpers on, create 10 Clerk test users and 22 tools with photos, and switch them off again.
 
     ```bash
     npx convex env set ALLOW_TEST_HELPERS true
@@ -167,11 +159,11 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
 
     Check: the seed ends with a table of 10 users and their tools, the public page shows the tools with photos and credits, and `npx convex env get ALLOW_TEST_HELPERS` says it is not found.
 
-15. **Demo.** Follow the [Five-minute demo](#five-minute-demo).
+14. **Demo.** Follow the [Five-minute demo](#five-minute-demo).
 
 ## Five-minute demo
 
-Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as `owner+clerk_test@example.com` in one browser and as `borrower+clerk_test@example.com` in another (or a private window); the code is 424242. The borrower requests one of the owner's tools; the owner approves it on Incoming. Both activity lines show the notification, and so does the admin Loans tab. The mail itself is in the mock inbox: `npx convex dashboard`, then Data → mockInbox. An admin marks the owner as a Trusted Lender.
+Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as `owner+clerk_test@example.com` in one browser and as `borrower+clerk_test@example.com` in another (or a private window); the code is 424242. The borrower requests one of the owner's tools; the owner approves it on Incoming. Both activity lines show the notification, and so does the admin Loans tab. The mail itself is in the mock inbox: `npx convex dashboard`, then Data → mockInbox. An admin marks the owner as a Trusted Lender; the admin Audit tab then shows who did it and when.
 
 ## Environment variables
 
@@ -184,7 +176,7 @@ Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex | you, step 5 |
 | `HMAC_SECRET_OUT`, `HMAC_SECRET_IN`, `MOCK_INBOX_TOKEN`, `APP_TIMEZONE` | Convex | `scripts/convex-secrets.mjs`, step 6 |
 | `N8N_WF1_URL` | Convex | you, step 8 (cloud: the tunnel URL) |
-| `ALLOW_TEST_HELPERS` | Convex | you, step 14, for seeding only; removed right after |
+| `ALLOW_TEST_HELPERS` | Convex | you, step 13, for seeding only; removed right after |
 | `CLERK_WEBHOOK_SECRET` | Convex | you, cloud only ([Optional: Convex in the cloud](#optional-convex-in-the-cloud)) |
 | `HMAC_SECRET_IN_PREVIOUS` | Convex | `convex-secrets.mjs --rotate`, during a rotation only |
 | `N8N_HOST`, `N8N_PROTOCOL`, `N8N_WEBHOOK_URL`, `N8N_PROXY_HOPS`, `N8N_ENCRYPTION_KEY` | `n8n/.env` | `scripts/n8n-env.mjs`, step 7 (the key once, never replaced) |
@@ -192,7 +184,7 @@ Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/
 
 ## Tests
 
-`npm test` runs the unit tests with vitest and convex-test; `npm run lint` and `npm run typecheck` (app and `convex/`) complete what CI runs on every push (`.github/workflows/ci.yml`, which also builds and scans for secrets). `npm run seed` (Quick start step 14) refuses to run unless the Clerk key is a development key (`sk_test_`), Convex is local and `ALLOW_TEST_HELPERS` is `true`. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the setup above and are not claimed by `npm test`.
+`npm test` runs the unit tests with vitest and convex-test; `npm run lint` and `npm run typecheck` (app and `convex/`) complete what CI runs on every push (`.github/workflows/ci.yml`, which also builds and scans for secrets). `npm run seed` (Quick start step 13) refuses to run unless the Clerk key is a development key (`sk_test_`), Convex is local and `ALLOW_TEST_HELPERS` is `true`. `npm run scan:secrets` rejects secrets in any file git could commit (tracked or untracked, not ignored); `npm run scan:secrets:history` scans every file version in the history. The live rows (a stopped n8n container, a real WF2 schedule, the two-browser walkthrough) need the setup above and are not claimed by `npm test`.
 
 ## Trade-offs
 
@@ -213,6 +205,7 @@ Added although the assignment does not ask for them, each kept small:
 
 - Convex and n8n sign the calls between them with HMAC-SHA256 over the raw body, one secret per direction: Convex → WF1, and WF2 → the `/reminders` routes. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response. The notifier step reaches the mock inbox with a bearer token instead, and Clerk's webhook is signed by Svix; [Security](docs/SECURITY.md) lists each endpoint.
 - Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
+- Role changes, Trusted Lender changes and admin listing removals each write an append-only audit row in the same transaction: who, what, before and after, when ([ADR-27](docs/DECISIONS.md#adr-27-privileged-changes-are-recorded-in-an-append-only-audit-log)).
 - Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces. A new user's row is built only from the Clerk-signed session token, never from what the browser sends.
 - The public page shows tool names, categories and photos, never owners, dates or badges. Photos there are a deliberate deviation from the brief (ADR-25), bounded for privacy: the browser re-encodes every upload, which strips EXIF data such as GPS position, and nothing on the card identifies the owner. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG, checked by their bytes), served from Convex storage and deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
 
@@ -286,7 +279,7 @@ A cloud Convex deployment can't reach your machine, so n8n needs a public HTTPS 
 
 **Switching between local and tunnel.** `n8n-env.mjs --local` and `--tunnel` each rewrite `n8n/.env` (the encryption key is kept). After either one, always run both of these: `docker compose -f n8n/docker-compose.yml up -d --force-recreate n8n`, and `npx convex env set N8N_WF1_URL` with the URL the script printed. A quick tunnel gets a new URL whenever it restarts; repeat step 3.
 
-**Config nodes by hand.** A second `n8n-import.mjs` adds copies of the workflows, so on an existing n8n change the Config nodes in the UI instead:
+**Config nodes by hand.** Workflows have fixed ids, so running `n8n-import.mjs` again overwrites them with fresh Config values and publishes them again; that is the simplest way to switch. An n8n set up before the fixed ids holds its own copies under other ids: delete those, or change their Config nodes in the UI:
 
 | Workflow | Config fields | Local value | Cloud value |
 |---|---|---|---|
@@ -298,7 +291,7 @@ With Resend, `notifyUrl` is `https://api.resend.com/emails`; `opsAddress` and `f
 
 ## Setup details
 
-- **Resend instead of the mock inbox**: `RESEND_API_KEY=re_… node scripts/n8n-import.mjs --local`, with the key taken from a password manager and never written to a file in the repository. It stores the key as the notifier credential and points each `notifyUrl` at Resend.
+- **Resend instead of the mock inbox**: `RESEND_API_KEY=re_… node scripts/n8n-import.mjs --local`, with the key taken from a password manager and never written to a file in the repository. It stores the key as the notifier credential and points each `notifyUrl` at Resend. Then `npx convex env remove MOCK_INBOX_TOKEN` switches the mock inbox off; `/mock-inbox` answers 404.
 - **Rotation**: `node scripts/convex-secrets.mjs --rotate` writes new values and keeps the old inbound secret as `HMAC_SECRET_IN_PREVIOUS`. Run `node scripts/n8n-import.mjs --credentials` (the fixed ids overwrite the old credentials), then `npx convex env remove HMAC_SECRET_IN_PREVIOUS` after 300 seconds.
 - **Credential field names**: the import expects `hmacSecret` (crypto) and `name`/`value` (httpHeaderAuth). With an n8n API key from Settings → n8n API, kept only in the shell, `curl -s -H "X-N8N-API-KEY: $N8N_API_KEY" http://localhost:5678/api/v1/credentials/schema/crypto` shows the schema. If the names differ, update `scripts/n8n-import.mjs` and record it in `docs/DECISIONS.md`.
 - **Never change `N8N_ENCRYPTION_KEY`** once credentials exist; `scripts/n8n-env.mjs` keeps an existing key.
@@ -308,13 +301,13 @@ With Resend, `notifyUrl` is `https://api.resend.com/emails`; `opsAddress` and `f
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | n8n shows a "secure cookie" page | n8n opened over plain HTTP on a host other than `localhost` (for example `127.0.0.1`), or in Safari | Open `http://localhost:5678` in Chrome or Firefox. Don't switch the cookie check off. |
-| The Error workflow list in WF1 or WF2 settings is greyed out | LendLoop error handler is not published yet | Publish it first, then choose it in WF1 and WF2 and publish those (step 11). |
+| `n8n-import.mjs` stops at `Cannot publish workflow: Credential … no longer exists` | The workflows were imported without their credentials (`--workflows` on a fresh n8n) | Run `node scripts/n8n-import.mjs --local` without `--workflows`; it imports the credentials first. |
 | `npx convex dev` stops at its first push | `CLERK_JWT_ISSUER_DOMAIN` is not set | In terminal 2: `npx convex env set CLERK_JWT_ISSUER_DOMAIN https://YOUR-INSTANCE.clerk.accounts.dev` (step 5). |
 | A port is in use (3000, 3210, 3211 or 5678) | Another process or setup listens on it | `lsof -nP -iTCP:5678 -sTCP:LISTEN` (with the port in question) names the process; stop it or the other setup. |
-| The n8n container keeps restarting | The volume holds credentials encrypted with another `N8N_ENCRYPTION_KEY` | `docker compose -f n8n/docker-compose.yml logs n8n` shows the mismatch. Restore the old key in `n8n/.env`, or start n8n over with `docker compose -f n8n/docker-compose.yml down -v` (deletes n8n's data) and repeat steps 7 to 11. |
-| No notification arrives | `N8N_WF1_URL` missing or wrong; Config nodes still hold placeholders; a workflow is not published | `npx convex env get N8N_WF1_URL`; check the Config nodes (table above); publish all three. Delivered mail is in `npx convex dashboard` → Data → mockInbox, and failed events are in the admin Automation tab. |
+| The n8n container keeps restarting | The volume holds credentials encrypted with another `N8N_ENCRYPTION_KEY` | `docker compose -f n8n/docker-compose.yml logs n8n` shows the mismatch. Restore the old key in `n8n/.env`, or start n8n over with `docker compose -f n8n/docker-compose.yml down -v` (deletes n8n's data) and repeat steps 7 to 10. |
+| No notification arrives | `N8N_WF1_URL` missing or wrong; Config nodes still hold placeholders; a workflow is not published | `npx convex env get N8N_WF1_URL`; check the Config nodes (table above); run `node scripts/n8n-import.mjs --local --workflows` again, which republishes all three. Delivered mail is in `npx convex dashboard` → Data → mockInbox, and failed events are in the admin Automation tab. |
 | A new user isn't in Convex, or `users:setRole` says `NOT_FOUND` | The session token has no email claim, or the user hasn't opened a signed-in page yet | Add the claims from step 3, sign out and in again, open http://localhost:3000/tools, then run `setRole`. The page shows the reason if setup is refused. |
-| `npm run seed` refuses | `ALLOW_TEST_HELPERS` is not `true`, Convex is not local, or the Clerk key is not `sk_test_` | Step 14's first command; the local Convex from step 5; the development keys from step 4. |
+| `npm run seed` refuses | `ALLOW_TEST_HELPERS` is not `true`, Convex is not local, or the Clerk key is not `sk_test_` | Step 13's first command; the local Convex from step 5; the development keys from step 4. |
 | Signed in, but pages stay on "Loading…" or Convex reports the user as signed out | The Clerk Convex integration is off (no `aud: convex`), or `CLERK_JWT_ISSUER_DOMAIN` points at another instance | Activate the integration (step 3) and check the issuer (step 5). |
 | Containers or data from another setup appear | Another compose project shares the names | This compose file names its project `lendloop`; `docker compose ls` lists the projects. Versions before it used the folder name, `n8n`. |
 | Cloud only: WF1 calls fail after a restart | The quick tunnel got a new URL | Repeat [Optional: Convex in the cloud](#optional-convex-in-the-cloud) step 3. |
