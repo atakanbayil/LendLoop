@@ -10,6 +10,7 @@ import { CategoryFilter, type Category } from "@/components/CategoryFilter";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadMore } from "@/components/LoadMore";
 import { categoryLabel } from "@/components/ToolCard";
+import { ToolPhoto } from "@/components/ToolPhoto";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePagedList } from "@/lib/usePagedList";
@@ -55,6 +56,7 @@ export default function Home() {
           {tools.results.map((tool) => (
             <li key={tool._id} className="min-w-0">
               <Card className="h-full">
+                <ToolPhoto image={tool.image} alt={tool.name} />
                 <CardHeader className="pb-4">
                   <div className="min-w-0">
                     <CardTitle>{tool.name}</CardTitle>

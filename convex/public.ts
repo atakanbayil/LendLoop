@@ -1,6 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { availabilityOf } from "./lib/availability";
+import { photoOf } from "./lib/photos";
 import { appTimeZone } from "./lib/dates";
 import { publicQuery } from "./lib/functions";
 import { requireToday } from "./lib/today";
@@ -18,13 +19,16 @@ export const listAvailableTools = publicQuery({
     // isDone is false. The client keeps loading until isDone.
     const result = await activeTools(ctx, args.category).paginate(capped(args.paginationOpts));
 
-    // "Available" means a request could be approved today (ADR-16). The brief asks
-    // for name and category only; the id is the list key. Photos, owner details,
-    // dates and phases stay behind sign-in (ADR-12).
+    // "Available" means a request could be approved today (ADR-16). Name, category
+    // and the photo with its seed credit (ADR-25, a deliberate deviation from the
+    // brief); the id is the list key. Owner details, dates, badges and phases stay
+    // behind sign-in.
     const rows = [];
     for (const tool of result.page) {
       const { available } = await availabilityOf(ctx, tool, today);
-      if (available) rows.push({ _id: tool._id, name: tool.name, category: tool.category });
+      if (available) {
+        rows.push({ _id: tool._id, name: tool.name, category: tool.category, image: await photoOf(ctx, tool) });
+      }
     }
     return { ...result, page: rows };
   },
