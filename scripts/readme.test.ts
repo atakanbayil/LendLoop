@@ -41,7 +41,22 @@ describe("README environment variables", () => {
 });
 
 describe("README setup steps", () => {
-  const quick = /^## Quick start\n([\s\S]*?)(?=^## )/m.exec(readme)?.[1] ?? "";
+  const section = (title: string) => new RegExp(`^## ${title}\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(readme)?.[1] ?? "";
+  const quick = section("Quick start");
+  const cloud = section("Optional: Convex in the cloud");
+  const trouble = section("Troubleshooting");
+  const steps = quick.split(/^(?=\d+\. \*\*)/m).slice(1);
+  // Each marker must appear after the previous one; returns the first that doesn't.
+  const firstOutOfOrder = (text: string, markers: string[]) => {
+    let from = 0;
+    for (const marker of markers) {
+      const at = text.indexOf(marker, from);
+      if (at === -1) return marker;
+      from = at + marker.length;
+    }
+    return null;
+  };
+  const blocks = [...readme.matchAll(/^ *```(\w+)\n([\s\S]*?)^ *```$/gm)].map((m) => ({ lang: m[1], body: m[2] }));
 
   test("uses no platform-specific shell one-liners", () => {
     for (const pattern of [/sed -i/, /openssl /, /\bawk\b/, /pbcopy/]) {
@@ -55,31 +70,73 @@ describe("README setup steps", () => {
     }
   });
 
-  // A value may only be asked for after the step that produces it.
-  test.each([
-    ["npx convex env set", "npx convex dev"],
-    ["N8N_WF1_URL", "n8n-env.mjs --tunnel"],
-    ["CLERK_WEBHOOK_SECRET", "/clerk-webhook"],
-    ["n8n-import.mjs", "convex-secrets.mjs"],
-    ["n8n-import.mjs", "docker compose -f n8n/docker-compose.yml up -d"],
-    ["users:setRole", "sign up"],
-  ])("Quick start asks for %s only after %s", (needs, producedBy) => {
-    const produced = quick.indexOf(producedBy);
-    const used = quick.indexOf(needs);
-    expect({ needs, producedBy, produced: produced >= 0, used: used >= 0 }).toEqual({ needs, producedBy, produced: true, used: true });
-    expect({ needs, producedBy, order: used > produced }).toEqual({ needs, producedBy, order: true });
+  // zsh reads an unquoted # after a command as an argument, and the app's run
+  // button runs a block as one command: one command per block, no comments.
+  test("every shell block is one command with no # comment", () => {
+    const shell = blocks.filter((block) => block.lang === "bash");
+    expect(shell.length).toBeGreaterThan(20);
+    for (const { body } of shell) {
+      const lines = body.split("\n").map((line) => line.trim()).filter(Boolean);
+      expect({ body, lines: lines.length, comment: lines.some((line) => /(^|\s)#/.test(line)) }).toEqual({ body, lines: 1, comment: false });
+    }
   });
 
-  // A step may only run once the values it needs exist: the first Convex push
-  // reads CLERK_JWT_ISSUER_DOMAIN in convex/auth.config.ts (found by running the
-  // README in a clean container), so the Clerk step that yields it comes first.
-  test.each([["npx convex dev", "Clerk dashboard"]])("Quick start runs %s only after %s", (step, needs) => {
-    expect({ step, needs, order: quick.indexOf(step) > quick.indexOf(needs) && quick.indexOf(needs) >= 0 }).toEqual({ step, needs, order: true });
+  test("every Quick start step but the demo has a copyable block and a Check line", () => {
+    expect(steps.length).toBe(15);
+    for (const step of steps.slice(0, -1)) {
+      const title = /\*\*(.+?)\*\*/.exec(step)?.[1];
+      expect({ title, block: /^ *```(bash|json|text)$/m.test(step), check: /^ *Check: \S/m.test(step) }).toEqual({ title, block: true, check: true });
+    }
   });
 
-  test("installs with the lockfile", () => {
-    expect(quick).toContain("`npm ci`");
+  test("the Quick start is the local path, in order", () => {
+    const order = [
+      "node --version",
+      "npm ci",
+      "Integrations → Convex",
+      "Customize session token",
+      "cp .env.example .env.local",
+      "CONVEX_AGENT_MODE=anonymous npx convex dev",
+      "npx convex env set CLERK_JWT_ISSUER_DOMAIN",
+      "node scripts/convex-secrets.mjs",
+      "node scripts/n8n-env.mjs --local",
+      "docker compose -f n8n/docker-compose.yml up -d n8n",
+      "npx convex env set N8N_WF1_URL http://127.0.0.1:5678/webhook/lendloop-events",
+      "http://localhost:5678",
+      "node scripts/n8n-import.mjs --local",
+      "LendLoop error handler** and click Publish",
+      "npm run dev",
+      "users:setRole",
+      "npx convex env set ALLOW_TEST_HELPERS true",
+      "npm run seed",
+      "npx convex env remove ALLOW_TEST_HELPERS",
+      "Five-minute demo",
+    ];
+    expect(firstOutOfOrder(quick, order)).toBeNull();
     expect(quick).not.toContain("npm install");
+  });
+
+  test("the local path needs no tunnel and no Clerk webhook; the cloud section has both, in order", () => {
+    for (const absent of ["--tunnel", "trycloudflare", "CLERK_WEBHOOK_SECRET", "clerk-webhook"]) {
+      expect({ absent, found: quick.includes(absent) }).toEqual({ absent, found: false });
+    }
+    const order = ["npx convex dev", "logs tunnel", "n8n-env.mjs --tunnel", "--force-recreate n8n", "N8N_WF1_URL", "--convex-site", "/clerk-webhook", "CLERK_WEBHOOK_SECRET"];
+    expect(firstOutOfOrder(cloud, order)).toBeNull();
+  });
+
+  test("never suggests switching n8n's secure cookie off", () => {
+    expect(readme).not.toMatch(/N8N_SECURE_COOKIE/);
+  });
+
+  test("ends with a Troubleshooting table that covers the known failures", () => {
+    expect(readme.trimEnd().endsWith(trouble.trimEnd())).toBe(true);
+    expect(trouble).toContain("| Symptom | Likely cause | What to do |");
+    for (const symptom of [
+      "secure cookie", "greyed out", "first push", "lsof -nP", "keeps restarting", "No notification arrives",
+      "NOT_FOUND", "`npm run seed` refuses", "Loading…", "another compose project", "new URL", "Python 3 is missing",
+    ]) {
+      expect({ symptom, covered: trouble.toLowerCase().includes(symptom.toLowerCase()) }).toEqual({ symptom, covered: true });
+    }
   });
 });
 

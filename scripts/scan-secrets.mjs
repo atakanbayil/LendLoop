@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const hexSkip = new Set(["n8n/vectors.json", "package-lock.json"]);
 const patterns = [
-  { name: "webhook signing secret", re: new RegExp("wh" + "sec_") },
+  // Svix signing secrets are the prefix and 24+ bytes of base64; a docs placeholder is not one.
+  { name: "webhook signing secret", re: new RegExp("wh" + "sec_[A-Za-z0-9+/=]{20,}") },
   { name: "resend key", re: /re_[A-Za-z0-9]{8,}/ },
   { name: "clerk secret key", re: new RegExp("sk_" + "(test|live)_[A-Za-z0-9]{20,}") },
 ];

@@ -71,6 +71,19 @@ export const userMutation = customMutation(
 );
 
 /**
+ * A mutation for a caller Clerk has signed in but Convex may not know yet.
+ * Only users.ensure uses it (ADR-26).
+ */
+export const signedInMutation = customMutation(
+  mutation,
+  customCtx(async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) fail("UNAUTHENTICATED");
+    return { identity };
+  }),
+);
+
+/**
  * An action for a signed-in user. Actions have no database, so the user is
  * resolved by an internal query, which runs with the caller's identity.
  */

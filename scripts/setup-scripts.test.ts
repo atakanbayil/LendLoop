@@ -7,8 +7,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { plan, SECRETS } from "./convex-secrets.mjs";
-import { credentials, WORKFLOWS } from "./n8n-import.mjs";
-import { hostValues, renderEnv, tunnelHost } from "./n8n-env.mjs";
+import { configure, configValues, credentials, WORKFLOWS } from "./n8n-import.mjs";
+import { COMPOSE_PROJECT, hostValues, renderEnv, tunnelHost, tunnelLogsCommand, wf1Url } from "./n8n-env.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const example = readFileSync(join(root, "n8n", ".env.example"), "utf8");
@@ -43,8 +43,26 @@ describe("scripts/n8n-env.mjs", () => {
 
   test("reads the host from the tunnel logs and refuses anything that is not a host", () => {
     expect(tunnelHost("INF |  https://quiet-river-12.trycloudflare.com  |")).toBe("quiet-river-12.trycloudflare.com");
-    expect(tunnelHost("starting")).toBeNull();
     expect(() => hostValues("evil.com/; rm -rf")).toThrow();
+  });
+
+  test("prints the N8N_WF1_URL that README step 8 sets: 127.0.0.1 locally, the tunnel host otherwise", () => {
+    expect(wf1Url("localhost")).toBe("http://127.0.0.1:5678/webhook/lendloop-events");
+    expect(wf1Url("quiet-river-12.trycloudflare.com")).toBe("https://quiet-river-12.trycloudflare.com/webhook/lendloop-events");
+  });
+
+  test("stops instead of guessing when the tunnel logs hold no URL or more than one", () => {
+    expect(() => tunnelHost("starting")).toThrow(/No trycloudflare URL/);
+    const restarted = "https://old-river-1.trycloudflare.com\n…\nhttps://new-river-2.trycloudflare.com";
+    expect(() => tunnelHost(restarted)).toThrow(/old-river-1.*new-river-2/s);
+    expect(tunnelHost("https://same-1.trycloudflare.com https://same-1.trycloudflare.com")).toBe("same-1.trycloudflare.com");
+  });
+
+  test("reads the logs of this project's tunnel, named explicitly, not whichever project the folder name gives", () => {
+    expect(COMPOSE_PROJECT).toBe("lendloop");
+    const args = tunnelLogsCommand();
+    expect(args.slice(0, 3)).toEqual(["compose", "-p", "lendloop"]);
+    expect(args.slice(-2)).toEqual(["logs", "tunnel"]);
   });
 });
 
@@ -63,6 +81,31 @@ describe("scripts/convex-secrets.mjs", () => {
 });
 
 describe("scripts/n8n-import.mjs", () => {
+  const workflow = (name: string) => JSON.parse(readFileSync(join(root, "n8n", `${name}.json`), "utf8"));
+  const config = (wf: { nodes: Array<{ name: string; parameters: { assignments?: { assignments: Array<{ name: string; value: string }> } } }> }) =>
+    Object.fromEntries(wf.nodes.find((node) => node.name === "Set Config")!.parameters.assignments!.assignments.map((a) => [a.name, a.value]));
+
+  test("--local fills every Config node with the local Convex and mock inbox URLs", () => {
+    const values = configValues(["--local"], {});
+    expect(values).toEqual({ convexSite: "http://host.docker.internal:3211", notifyUrl: "http://host.docker.internal:3211/mock-inbox" });
+    expect(config(configure(workflow("wf0-error"), values))).toMatchObject({ notifyUrl: "http://host.docker.internal:3211/mock-inbox", opsAddress: "ops@example.test" });
+    expect(config(configure(workflow("wf1-request-notify"), values))).toMatchObject({ notifyUrl: "http://host.docker.internal:3211/mock-inbox" });
+    expect(config(configure(workflow("wf2-overdue"), values))).toMatchObject({
+      convexSite: "http://host.docker.internal:3211",
+      notifyUrl: "http://host.docker.internal:3211/mock-inbox",
+    });
+  });
+
+  test("--convex-site takes a cloud deployment's site URL; a Resend key sends to Resend; nothing leaves the placeholders", () => {
+    expect(configValues(["--convex-site", "https://happy-otter-1.convex.site"], {})).toEqual({
+      convexSite: "https://happy-otter-1.convex.site",
+      notifyUrl: "https://happy-otter-1.convex.site/mock-inbox",
+    });
+    expect(configValues(["--local"], { RESEND_API_KEY: "re_x" })?.notifyUrl).toBe("https://api.resend.com/emails");
+    expect(() => configValues(["--convex-site", "http://evil.test"], {})).toThrow();
+    expect(configValues([], {})).toBeNull();
+  });
+
   test("builds the three credentials the workflows name", () => {
     const creds = credentials({ out: "o", inbound: "i", notifierToken: "t" });
     expect(creds.map((c) => c.name)).toEqual(["LendLoop HMAC out", "LendLoop HMAC in", "LendLoop notifier"]);

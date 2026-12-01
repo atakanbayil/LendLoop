@@ -11,6 +11,10 @@ const compose = readFileSync(join(root, "n8n", "docker-compose.yml"), "utf8");
 const images = [...compose.matchAll(/^\s+image:\s*(\S+)\s*$/gm)].map((m) => m[1]);
 
 describe("n8n/docker-compose.yml", () => {
+  test("names its compose project, so another project in a folder called n8n never shares its containers or volume", () => {
+    expect(compose).toMatch(/^name: lendloop$/m);
+  });
+
   test("lists the n8n and cloudflared images", () => {
     expect(images.some((image) => image.startsWith("n8nio/n8n:"))).toBe(true);
     expect(images.some((image) => image.startsWith("cloudflare/cloudflared:"))).toBe(true);

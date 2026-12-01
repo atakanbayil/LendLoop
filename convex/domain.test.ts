@@ -32,9 +32,12 @@ describe("public and access", () => {
     await t.action(internal.tools.setImage, { toolId, storageId: photo, credit });
     const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
     expect(rows).toHaveLength(1);
-    // The brief: "a read-only list of tools (name and category only)". The id is
-    // the list key. No photo, no credit, no owner data (ADR-12).
-    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "name"]);
+    // Name, category and the photo with its seed credit; the id is the list key.
+    // No owner, dates, badge or availability detail (ADR-25, a deliberate
+    // deviation from the brief's "name and category only").
+    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
+    expect(Object.keys(rows[0].image ?? {}).sort()).toEqual(["credit", "url"]);
+    expect(rows[0].image?.credit).toEqual(credit);
   });
 
   test("T-PUB-2 hides a tool on loan today and a removed tool", async () => {

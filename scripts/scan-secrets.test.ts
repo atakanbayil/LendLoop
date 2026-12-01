@@ -72,6 +72,18 @@ describe("scan:secrets", () => {
     expect(result.output).not.toContain("compose.yml");
   });
 
+  test("a Svix signing secret is caught; a short placeholder in the docs is not", () => {
+    const repo = makeRepo();
+    const prefix = "wh" + "sec_";
+    writeFileSync(join(repo, "README.md"), `npx convex env set CLERK_WEBHOOK_SECRET ${prefix}FROM_CLERK\n`);
+    expect(scan(repo).status).toBe(0);
+    writeFileSync(join(repo, "notes.txt"), `${prefix}${"MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"}\n`);
+    const result = scan(repo);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("notes.txt: webhook signing secret");
+    expect(result.output).not.toContain("README.md");
+  });
+
   test("--history finds a secret that a later commit removed", () => {
     const repo = makeRepo();
     writeFileSync(join(repo, "config.json"), JSON.stringify({ key: fakeResendKey }));

@@ -288,12 +288,14 @@ describe("tool photos: file lifecycle", () => {
 });
 
 describe("tool photos: what pages see", () => {
-  test("the public row has no photo, even when the tool has one (the brief: name and category only)", async () => {
+  test("the public row has the photo URL and still no owner data (ADR-25)", async () => {
     const { t, owner, toolId } = await world();
     const file = await store(t, "image/jpeg");
     await owner.action(api.tools.setToolImage, { toolId, storageId: file });
     const rows = (await t.query(api.public.listAvailableTools, { today: appToday(), paginationOpts: firstPage })).page;
-    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "name"]);
+    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "category", "image", "name"]);
+    expect(rows[0].image?.url).toMatch(/^https?:\/\//);
+    expect(rows[0].image?.credit ?? null).toBeNull();
   });
 
   test("the board and My listings return the photo URL; no photo is null", async () => {

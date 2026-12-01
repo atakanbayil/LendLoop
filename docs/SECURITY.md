@@ -20,7 +20,7 @@ Secrets live in `.env.local`, the Convex deployment environment, and n8n credent
 
 ## RBAC
 
-Public Convex functions are built from the wrappers in `convex/lib/functions.ts`. A missing identity is `UNAUTHENTICATED`. A missing or deleted user row is `NOT_PROVISIONED`. A non-admin on an admin function is `FORBIDDEN`. The UI hides links. It is not the enforcement point.
+Public Convex functions are built from the wrappers in `convex/lib/functions.ts`. A missing identity is `UNAUTHENTICATED`. A missing or deleted user row is `NOT_PROVISIONED`. A non-admin on an admin function is `FORBIDDEN`. The one exception to "a user row first" is `users.ensure` (`signedInMutation`): a signed-in caller with no row gets one, built only from the Clerk-signed session token's `sub`, `email` and `name` claims, never from anything the browser sends, with role `user`; it never changes or revives an existing row (ADR-26; `convex/clerk.test.ts` T-CLERK-8 to T-CLERK-11). The UI hides links. It is not the enforcement point.
 
 ## File uploads
 
@@ -28,7 +28,7 @@ Tool photos are uploaded to Convex storage only by the listing's owner (`canEdit
 
 ## Data minimisation
 
-The public tool list returns id, name and category only, as the brief asks; no photo, photo credit, owner, date or loan data. Photo URLs are returned only to signed-in users; a storage URL itself needs no sign-in but cannot be guessed. Photos are re-encoded in the browser before upload, which removes EXIF data such as GPS position. A photo's file is deleted when it is replaced or removed, when the tool is deleted or removed by an admin, and unattached uploads are deleted after 24 hours. Event payloads to WF1 carry the event id, type, tool name, dates, and the recipient's email, without a name. Reminder payloads carry the email, tool name, and end date, without a name. Admin user lists omit email. Alerts carry execution ids, not user emails. A deleted Clerk user loses the stored email and keeps a tombstone so old loans still resolve.
+The public tool list returns id, name, category and the tool's photo (its URL, plus the CC credit for seed photos); no owner, date, badge or loan data. Showing photos publicly is a deliberate deviation from the brief's "name and category only" (ADR-25). The photo carries no owner identity, and location data is stripped before upload. Photos are re-encoded in the browser before upload, which removes EXIF data such as GPS position. A photo's file is deleted when it is replaced or removed, when the tool is deleted or removed by an admin, and unattached uploads are deleted after 24 hours. Event payloads to WF1 carry the event id, type, tool name, dates, and the recipient's email, without a name. Reminder payloads carry the email, tool name, and end date, without a name. Admin user lists omit email. Alerts carry execution ids, not user emails. A deleted Clerk user loses the stored email and keeps a tombstone so old loans still resolve.
 
 ## What n8n keeps
 
