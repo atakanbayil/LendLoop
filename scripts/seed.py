@@ -339,6 +339,19 @@ def upload_photo(tool_id: str, photo: dict) -> None:
     time.sleep(1)  # be gentle with upload.wikimedia.org
 
 
+def list_mine(identity: str, today: str) -> list[dict]:
+    """Every tool the user owns: tools:mine is paginated (100 rows a page at most)."""
+    tools: list[dict] = []
+    cursor = None
+    while True:
+        args = {"today": today, "paginationOpts": {"numItems": 100, "cursor": cursor}}
+        result = convex_json("run", "--identity", identity, "tools:mine", json.dumps(args))
+        tools.extend(result["page"])
+        if result["isDone"]:
+            return tools
+        cursor = result["continueCursor"]
+
+
 def register_in_convex(user: dict) -> None:
     event = {
         "svixId": f"seed-{user['id']}-{user['updated_at']}",
@@ -382,7 +395,7 @@ def main() -> None:
         if role == "admin":
             convex("run", "users:setRole", json.dumps({"email": email, "role": "admin"}))
         identity = json.dumps({"subject": user["id"], "issuer": issuer, "tokenIdentifier": f"{issuer}|{user['id']}"})
-        mine = convex_json("run", "--identity", identity, "tools:mine", json.dumps({"today": today}))
+        mine = list_mine(identity, today)
         existing = {tool["name"]: tool["_id"] for tool in mine}
         with_photo = {tool["_id"] for tool in mine if tool.get("image")}
         added = 0
