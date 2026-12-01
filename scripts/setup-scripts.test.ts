@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { plan, SECRETS } from "./convex-secrets.mjs";
-import { configure, configValues, credentials, WORKFLOWS } from "./n8n-import.mjs";
+import { configure, configValues, credentials, publishOrder, withTimezone, WORKFLOW_IDS, WORKFLOWS } from "./n8n-import.mjs";
 import { COMPOSE_PROJECT, hostValues, renderEnv, tunnelHost, tunnelLogsCommand, wf1Url } from "./n8n-env.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -117,5 +117,31 @@ describe("scripts/n8n-import.mjs", () => {
         expect(creds.map((c) => c.name)).toContain(credential);
       }
     }
+  });
+
+  test("each exported workflow has a fixed id, so a re-import overwrites instead of adding a copy", () => {
+    expect(WORKFLOWS.map((name) => workflow(name).id)).toEqual(WORKFLOWS.map((name) => WORKFLOW_IDS[name]));
+    expect(new Set(Object.values(WORKFLOW_IDS)).size).toBe(3);
+    // n8n ids are 16 characters, like the credential ids.
+    for (const id of Object.values(WORKFLOW_IDS)) expect(id).toMatch(/^[A-Za-z0-9]{16}$/);
+  });
+
+  test("WF1 and WF2 name WF0 as their error workflow in the export itself", () => {
+    expect(workflow("wf1-request-notify").settings.errorWorkflow).toBe(WORKFLOW_IDS["wf0-error"]);
+    expect(workflow("wf2-overdue").settings.errorWorkflow).toBe(WORKFLOW_IDS["wf0-error"]);
+    expect(workflow("wf0-error").settings.errorWorkflow).toBeUndefined();
+  });
+
+  test("WF2's schedule timezone is the Convex APP_TIMEZONE, set on import; an invalid zone is refused", () => {
+    const wf2 = workflow("wf2-overdue");
+    expect(withTimezone(wf2, "America/New_York").settings.timezone).toBe("America/New_York");
+    expect(wf2.settings.timezone).toBe("Europe/Istanbul"); // the file is not changed
+    expect(withTimezone(workflow("wf1-request-notify"), "America/New_York").settings.timezone).toBeUndefined();
+    expect(() => withTimezone(wf2, "Mars/Olympus")).toThrow(/APP_TIMEZONE/);
+    expect(() => withTimezone(wf2, "")).toThrow(/APP_TIMEZONE/);
+  });
+
+  test("workflows are published error handler first, so WF1 and WF2 never run without it", () => {
+    expect(publishOrder()).toEqual([WORKFLOW_IDS["wf0-error"], WORKFLOW_IDS["wf1-request-notify"], WORKFLOW_IDS["wf2-overdue"]]);
   });
 });
