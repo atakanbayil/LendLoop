@@ -15,7 +15,7 @@ import { LoadMore } from "@/components/LoadMore";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Alert } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/ErrorAlert";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -74,6 +74,9 @@ function AdminConsole() {
   const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
   const audit = usePagedList(api.admin.auditLog, tab === "Audit" ? {} : "skip", 20);
   const removeListing = useMutation(api.admin.removeListing);
+  // The listing whose removal form is open, and the reason typed into it (audited, ADR-27).
+  const [removing, setRemoving] = useState<Id<"tools"> | null>(null);
+  const [reason, setReason] = useState("");
   const setTrusted = useMutation(api.admin.setTrustedLender);
 
   async function run(action: () => Promise<unknown>) {
@@ -141,16 +144,39 @@ function AdminConsole() {
           {listings.results.map((tool) => (
             <div key={tool._id} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <span className="min-w-0 break-words font-medium text-stone-900">{tool.name}</span>
-              <ActionButton
-                danger
-                label="Remove"
-                verdict={tool.actions.adminRemove}
-                onClick={() => {
-                  const reason = window.prompt("Reason for removing this listing");
-                  if (!reason) return;
-                  void run(() => removeListing({ toolId: tool._id, reason }));
-                }}
-              />
+              {removing === tool._id ? null : (
+                <ActionButton
+                  danger
+                  label="Remove"
+                  verdict={tool.actions.adminRemove}
+                  onClick={() => {
+                    setReason("");
+                    setRemoving(tool._id);
+                  }}
+                />
+              )}
+              {removing === tool._id ? (
+                <form
+                  className="flex basis-full flex-wrap items-end gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    // The form stays open when the server refuses, so the reason can be corrected.
+                    void run(async () => {
+                      await removeListing({ toolId: tool._id, reason });
+                      setRemoving(null);
+                    });
+                  }}
+                >
+                  <label className={`${labelClass} min-w-48 flex-1`}>
+                    Reason for removing this listing
+                    <input className={fieldClass} required maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} />
+                  </label>
+                  <Button type="submit" variant="danger" disabled={!reason.trim()}>
+                    Remove listing
+                  </Button>
+                  <Button onClick={() => setRemoving(null)}>Cancel</Button>
+                </form>
+              ) : null}
             </div>
           ))}
           <LoadMore status={listings.status} loadMore={listings.loadMore} gaveUp={listings.gaveUp} />

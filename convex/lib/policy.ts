@@ -346,7 +346,8 @@ export function canEditTool(args: {
 
 /** Admin pages and admin-only functions. The server wrappers and the admin page both ask this. */
 export function canAdminister(actor: { role: Actor["role"] }): Verdict {
-  if (actor.role !== "admin") return deny("FORBIDDEN", "This page is for admins only.");
+  // One sentence that reads right both as the admin page's heading and as an API refusal.
+  if (actor.role !== "admin") return deny("FORBIDDEN", "Only admins can use this.");
   return allow;
 }
 
