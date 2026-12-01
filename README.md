@@ -279,7 +279,7 @@ A cloud Convex deployment can't reach your machine, so n8n needs a public HTTPS 
 5. **Clerk webhook.** In Clerk, add the endpoint `https://YOUR-DEPLOYMENT.convex.site/clerk-webhook` for `user.created`, `user.updated` and `user.deleted`, and store its signing secret in Convex.
 
    ```bash
-   npx convex env set CLERK_WEBHOOK_SECRET whsec_FROM_CLERK
+   npx convex env set CLERK_WEBHOOK_SECRET YOUR-SIGNING-SECRET
    ```
 
    Check: Clerk's endpoint page shows the test event delivered with status 200.
