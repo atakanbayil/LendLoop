@@ -8,6 +8,7 @@ This repository is a neighbourhood-scale demo. The items below are the productio
 - Send Convex function errors and n8n WF0 alerts to Sentry or Datadog. The app already shows failed events and uncertain reminders.
 - Rotate `HMAC_SECRET_IN` by setting the old value as `HMAC_SECRET_IN_PREVIOUS`, deploying the new secret to n8n, then removing the previous secret after the 300 second window.
 - Run n8n in queue mode with Postgres, and back that database up. The demo uses the default sqlite volume.
+- Remove the mock inbox: `npx convex env remove MOCK_INBOX_TOKEN` once the notifier is Resend, and `/mock-inbox` answers 404 like a path that does not exist. A production build could also drop the route and the `mockInbox` table.
 - Send mail from a verified domain with SPF and DKIM. Resend's onboarding address can only mail the account owner. Mock mode is the demo default.
 - Decide retention for loans, outbox rows, and n8n error executions. Receipts already expire after 10 minutes, webhook receipts after 7 days, and mock inbox rows after 24 hours.
 - Ship `auditLog` rows (ADR-27) to a store the app can't rewrite, such as an append-only bucket with object lock or a log service, and alert on `role.changed`. In the app the log is append-only; someone holding the deployment key can still edit it from the dashboard.

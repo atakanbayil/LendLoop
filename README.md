@@ -299,7 +299,7 @@ With Resend, `notifyUrl` is `https://api.resend.com/emails`; `opsAddress` and `f
 
 ## Setup details
 
-- **Resend instead of the mock inbox**: `RESEND_API_KEY=re_… node scripts/n8n-import.mjs --local`, with the key taken from a password manager and never written to a file in the repository. It stores the key as the notifier credential and points each `notifyUrl` at Resend.
+- **Resend instead of the mock inbox**: `RESEND_API_KEY=re_… node scripts/n8n-import.mjs --local`, with the key taken from a password manager and never written to a file in the repository. It stores the key as the notifier credential and points each `notifyUrl` at Resend. Then `npx convex env remove MOCK_INBOX_TOKEN` switches the mock inbox off; `/mock-inbox` answers 404.
 - **Rotation**: `node scripts/convex-secrets.mjs --rotate` writes new values and keeps the old inbound secret as `HMAC_SECRET_IN_PREVIOUS`. Run `node scripts/n8n-import.mjs --credentials` (the fixed ids overwrite the old credentials), then `npx convex env remove HMAC_SECRET_IN_PREVIOUS` after 300 seconds.
 - **Credential field names**: the import expects `hmacSecret` (crypto) and `name`/`value` (httpHeaderAuth). With an n8n API key from Settings → n8n API, kept only in the shell, `curl -s -H "X-N8N-API-KEY: $N8N_API_KEY" http://localhost:5678/api/v1/credentials/schema/crypto` shows the schema. If the names differ, update `scripts/n8n-import.mjs` and record it in `docs/DECISIONS.md`.
 - **Never change `N8N_ENCRYPTION_KEY`** once credentials exist; `scripts/n8n-env.mjs` keeps an existing key.
