@@ -5,6 +5,9 @@
 //   node scripts/n8n-env.mjs --host <host>    n8n behind https://<host>
 //   node scripts/n8n-env.mjs --tunnel         read the host from the cloudflared logs
 //
+// Each mode rewrites n8n/.env (the encryption key is kept). After switching
+// mode, recreate n8n and point Convex's N8N_WF1_URL at the URL printed here.
+//
 // N8N_ENCRYPTION_KEY is generated once and never replaced: changing it makes
 // the stored n8n credentials unreadable.
 import { execFileSync } from "node:child_process";
@@ -31,9 +34,31 @@ export function renderEnv(example, values, existing = "") {
   return example.replace(/^([A-Z][A-Z0-9_]*)=.*$/gm, (line, name) => (name in all ? `${name}=${all[name]}` : line));
 }
 
-/** The trycloudflare host from `docker compose logs tunnel`, or null. */
+/** The compose project in n8n/docker-compose.yml (`name:`), named explicitly in every command. */
+export const COMPOSE_PROJECT = "lendloop";
+
+/** `docker` arguments that print this project's tunnel logs. */
+export function tunnelLogsCommand() {
+  return ["compose", "-p", COMPOSE_PROJECT, "-f", join(root, "n8n", "docker-compose.yml"), "logs", "tunnel"];
+}
+
+/**
+ * The trycloudflare host in the tunnel logs. Throws when there is none yet, or
+ * when the logs hold more than one (the tunnel restarted, and only the newest
+ * URL works): guessing would write a dead URL without a word.
+ */
 export function tunnelHost(logs) {
-  return /https:\/\/([a-z0-9-]+\.trycloudflare\.com)/.exec(logs)?.[1] ?? null;
+  const hosts = [...new Set([...logs.matchAll(/https:\/\/([a-z0-9-]+\.trycloudflare\.com)/g)].map((m) => m[1]))];
+  if (hosts.length === 0) {
+    throw new Error(`No trycloudflare URL in the "${COMPOSE_PROJECT}" tunnel logs yet. Wait a few seconds and run this again.`);
+  }
+  if (hosts.length > 1) {
+    throw new Error(
+      `The "${COMPOSE_PROJECT}" tunnel logs hold more than one URL (${hosts.join(", ")}): the tunnel restarted. ` +
+        `Recreate it so only the current URL is logged (docker compose -p ${COMPOSE_PROJECT} -f n8n/docker-compose.yml up -d --force-recreate tunnel), then run this again.`,
+    );
+  }
+  return hosts[0];
 }
 
 function main(argv) {
@@ -47,9 +72,7 @@ function main(argv) {
   if (argv.includes("--local")) target = "localhost";
   else if (arg("--host")) target = arg("--host");
   else if (argv.includes("--tunnel")) {
-    const logs = execFileSync("docker", ["compose", "-f", join(root, "n8n", "docker-compose.yml"), "logs", "tunnel"], { encoding: "utf8" });
-    target = tunnelHost(logs);
-    if (!target) throw new Error("No trycloudflare URL in the tunnel logs yet. Wait a few seconds and run this again.");
+    target = tunnelHost(execFileSync("docker", tunnelLogsCommand(), { encoding: "utf8" }));
   } else {
     console.error("Usage: node scripts/n8n-env.mjs --local | --host <host> | --tunnel");
     process.exit(2);
