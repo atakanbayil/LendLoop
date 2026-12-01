@@ -1,13 +1,15 @@
 "use client";
 
 import { RedirectToSignIn, UserButton } from "@clerk/nextjs";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ErrorAlert } from "@/components/ErrorAlert";
 import { api } from "@/convex/_generated/api";
 import { canAdminister } from "@/convex/lib/policy";
 import { cn } from "@/lib/cn";
+import { readError, type Refusal } from "@/lib/errors";
 
 const links = [
   ["/tools", "Tools"],
@@ -35,12 +37,30 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const me = useQuery(api.users.me, isAuthenticated ? {} : "skip");
   const pathname = usePathname();
+  const ensure = useMutation(api.users.ensure);
+  const [setupFailed, setSetupFailed] = useState<Refusal | null>(null);
+
+  // Signed in to Clerk but unknown to Convex: create the row from the session
+  // token (ADR-26). Without a webhook (a local Convex) this is the only way in;
+  // with one, it is a no-op once the webhook has run. `me` updates by itself.
+  useEffect(() => {
+    if (me !== null) return;
+    ensure({}).catch((error: unknown) => setSetupFailed(readError(error)));
+  }, [me, ensure]);
 
   if (isLoading || (isAuthenticated && me === undefined)) {
     return <p className="p-6 text-stone-700">Loading…</p>;
   }
   if (!isAuthenticated) return <RedirectToSignIn />;
-  if (!me) return <p className="p-6 text-stone-700">Setting up your account…</p>;
+  if (!me) {
+    return setupFailed ? (
+      <div className="p-6">
+        <ErrorAlert refusal={setupFailed} lead="Your account could not be set up." />
+      </div>
+    ) : (
+      <p className="p-6 text-stone-700">Setting up your account…</p>
+    );
+  }
 
   return (
     <div className="flex min-h-full flex-1 flex-col">

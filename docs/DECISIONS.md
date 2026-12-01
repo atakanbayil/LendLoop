@@ -247,3 +247,14 @@ Decision: The public list returns id, name, category and the tool's photo: its s
 Limits: the photo never identifies the owner. The browser re-encodes every upload through a canvas, which drops EXIF data such as GPS position. Only JPEG, PNG and WebP are accepted, checked by their bytes and declared type (ADR-23). Files are served from our own Convex storage, so visitors' browsers make no third-party requests (ADR-13).
 Cost: a deviation from the brief's literal wording, chosen on purpose and recorded here. A reviewer reading the brief strictly will see a field the brief did not list.
 Consequences: `domain.test.ts › public and access › T-PUB-1 public list fields` locks exactly `_id`, `name`, `category` and `image` (`url`, `credit`), on a tool that has a photo and a credit.
+
+## ADR-26 A user row is created from the session token when no webhook arrives
+
+Status: Accepted (amends ADR-03)
+
+Recorded on 2026-12-01.
+
+Context: ADR-03 creates user rows only from Clerk's `user.created` webhook. On a local Convex the webhook can't arrive: Clerk runs in the cloud and cannot reach the developer's machine. A new sign-up then had no row; every signed-in call returned `NOT_PROVISIONED`, the app stayed on "Setting up your account…", and `users:setRole` found nobody. Clerk's session token, which Convex verifies, carries `sub` but by default no email or name.
+Decision: The email and name come from the session token: in Clerk, Sessions → Customize session token adds `"email": "{{user.primary_email_address}}"` and `"name": "{{user.full_name}}"` next to the Convex integration's `aud`. When a signed-in caller has no row, the app layout calls `users.ensure` once. It creates the row from those signed claims with role `user` and `clerkVersion` 0, so any later webhook update or deletion wins. It refuses when the token has no email (and says what to configure), when the email belongs to another row, and when the account was deleted; it never changes an existing row. The webhook stays the source of updates and deletions where Clerk can reach Convex.
+Alternative: fetching the user from Clerk's Backend API in an action needs `CLERK_SECRET_KEY`, a full-admin key, in the Convex environment too. The signed token needs no new secret. Taking the email from the browser was rejected: anyone could claim another address.
+Consequences: a local setup works without the webhook; an email change made in Clerk reaches a local Convex only through the webhook, so locally the first email stays. `convex/clerk.test.ts` T-CLERK-8 to T-CLERK-11 show the behaviour.

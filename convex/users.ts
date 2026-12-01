@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { fail, publicQuery, requireUser } from "./lib/functions";
+import { fail, publicQuery, requireUser, signedInMutation } from "./lib/functions";
 import { role } from "./lib/validators";
 
 type ClerkEmail = { id?: string; email_address?: string };
@@ -73,6 +73,46 @@ export const me = publicQuery({
       role: user.role,
       trustedLender: user.trustedLender,
     };
+  },
+});
+
+/**
+ * Creates the caller's user row from the Clerk session token when no webhook
+ * has (ADR-26). A local Convex never receives Clerk's webhook, so this is how
+ * a new sign-up exists there. The token is signed by Clerk; its email and name
+ * claims are added under Clerk → Sessions → Customize session token. The row
+ * starts at clerkVersion 0, so any later webhook update or deletion wins
+ * (ADR-03), and an existing row, live or deleted, is never touched here.
+ */
+export const ensure = signedInMutation({
+  args: {},
+  handler: async (ctx): Promise<null> => {
+    const existing = await userByExternalId(ctx, ctx.identity.subject);
+    if (existing?.deletedAt !== undefined) fail("NOT_PROVISIONED", "This account was deleted.");
+    if (existing) return null;
+    const email = typeof ctx.identity.email === "string" ? ctx.identity.email.trim() : "";
+    if (!email.includes("@")) {
+      fail(
+        "NOT_PROVISIONED",
+        "Your sign-in token carries no email address.",
+        "In Clerk, add the email and name claims to the session token (README, Quick start), then sign in again.",
+      );
+    }
+    const taken = await ctx.db
+      .query("users")
+      .withIndex("byEmail", (q) => q.eq("email", email))
+      .first();
+    if (taken) fail("CONFLICT", "Another account already uses this email address.");
+    const name = typeof ctx.identity.name === "string" ? ctx.identity.name.trim().slice(0, 80) : "";
+    await ctx.db.insert("users", {
+      externalId: ctx.identity.subject,
+      name: name || "Member",
+      email,
+      role: "user",
+      trustedLender: false,
+      clerkVersion: 0,
+    });
+    return null;
   },
 });
 
