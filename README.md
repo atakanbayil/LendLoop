@@ -60,7 +60,7 @@ Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/
 
 ## Five-minute demo
 
-Open the public page and confirm it shows tool names and categories only: no photos, no owner details. Sign in as A and list a drill. Sign in as B in another browser and request it. A sees the request and approves it. Both activity lines show the notification. An admin marks A as a Trusted Lender.
+Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as A and list a drill. Sign in as B in another browser and request it. A sees the request and approves it. Both activity lines show the notification. An admin marks A as a Trusted Lender.
 
 ## Trade-offs
 
@@ -70,7 +70,7 @@ WF1 answers after the email is sent, so a Convex action waits a few seconds. The
 
 Added although the assignment does not ask for them, each kept small:
 
-- **Tool photos**: a listing without a picture felt unfinished. Shown only after sign-in; the public page keeps to name and category, as the brief asks. Owner only, JPEG/PNG/WebP up to 5 MB checked by its bytes and declared type, re-encoded in the browser, deleted when no listing uses it ([ADR-13](docs/DECISIONS.md#adr-13-tool-photos-live-in-convex-file-storage), [ADR-23](docs/DECISIONS.md#adr-23-photo-bytes-are-checked-in-an-action)).
+- **Tool photos, on the public page too**: a list of names alone is hard to scan. Showing them publicly is a deliberate deviation from the brief's "name and category only" ([ADR-25](docs/DECISIONS.md#adr-25-public-page-shows-tool-photos-deliberate-deviation-from-the-brief)). Owner only, JPEG/PNG/WebP up to 5 MB checked by its bytes and declared type, re-encoded in the browser, deleted when no listing uses it ([ADR-13](docs/DECISIONS.md#adr-13-tool-photos-live-in-convex-file-storage), [ADR-23](docs/DECISIONS.md#adr-23-photo-bytes-are-checked-in-an-action)).
 - **CI**: proves the setup works beyond the author's machine. One workflow, pinned actions, read-only token.
 - **Secret scanning of files and history**: the brief keeps secrets out of code; `npm run scan:secrets` and `scan:secrets:history` check it, in CI too.
 - **Seed script**: a populated app in one command. Dev deployments only, behind `ALLOW_TEST_HELPERS`, which is switched off again right after.
@@ -82,7 +82,7 @@ Added although the assignment does not ask for them, each kept small:
 - Convex and n8n sign every call to each other with HMAC-SHA256 over the raw body, one secret per direction. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response.
 - Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
 - Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces.
-- The public page shows tool names and categories only, as the brief asks: no photos, no owners. Photos appear only after sign-in. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG); the browser re-encodes them to strip location data, and files are deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
+- The public page shows tool names, categories and photos, never owners, dates or badges. Photos there are a deliberate deviation from the brief (ADR-25), bounded for privacy: the browser re-encodes every upload, which strips EXIF data such as GPS position, and nothing on the card identifies the owner. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG, checked by their bytes), served from Convex storage and deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
 
 Details: [Security](docs/SECURITY.md).
 

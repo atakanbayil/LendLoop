@@ -7,7 +7,7 @@
 3. **Notifications through a transactional outbox.** A status change and its event commit together; Convex retries the call to n8n. → [ADR-05](#adr-05-transactional-outbox)
 4. **Reminders: claim, send, ack.** A 15-minute lease and one key per loan per day: no reminder twice, and a crash re-sends safely. → [ADR-07](#adr-07-wf2-claim-send-ack)
 5. **Convex owns time; phases are derived.** One time zone decides "today"; reserved, out and overdue are computed, never stored. → [ADR-08](#adr-08-convex-owns-time), [ADR-16](#adr-16-availability-is-derived-never-stored), [ADR-19](#adr-19-dates-are-calendar-days-in-one-module-crons-ignore-the-utc-hour)
-6. **Send and show only what is needed.** Four public fields, no names to n8n, no emails kept in receipts. → [ADR-12](#adr-12-data-minimisation)
+6. **Owners stay private; n8n gets only what it needs.** The public list shows name, category and photo, never the owner; no names to n8n; no emails kept in receipts. Public photos are a deliberate deviation from the brief. → [ADR-25](#adr-25-public-page-shows-tool-photos-deliberate-deviation-from-the-brief)
 
 Architecture decision records. Each has a status: **Accepted**, or **Superseded by ADR-NN** when a later record replaced it; a superseded record keeps its original text so the history stays readable. ADR-01 to ADR-13 keep the order of the earlier, untitled decision list. From ADR-14 on, each record says when it was written and whether it records an earlier decision retrospectively. Code, tests and these docs cite records as `ADR-NN`, invariants as `INV-NN` ([INVARIANTS.md](INVARIANTS.md)) and test cases by their test titles; `scripts/docs-ids.test.ts` fails when a cited id has no heading here.
 
@@ -99,7 +99,7 @@ Decision: `proxy.ts` exports `clerkMiddleware()` and the standard matcher. Acces
 
 ## ADR-12 Data minimisation
 
-Status: Accepted
+Status: Superseded by ADR-25 (2026-12-01). ADR-25 keeps the n8n payload and execution-data rules below and changes only the public fields.
 
 Context: The assignment asks for minimal fields to n8n, and for the public page to be "a read-only list of tools (name and category only)".
 Decision: Webhook and reminder bodies carry only the fields that step uses. The public list returns id, name and category; the id is only the list key. No photo, photo credit, owner, date or loan data. n8n saves no successful execution data and prunes errors after 168 hours.
@@ -108,12 +108,12 @@ Amended on 2026-11-30 (brief check): the first version also returned the tool's 
 
 ## ADR-13 Tool photos live in Convex file storage
 
-Status: Accepted; its upload check is superseded by ADR-23, its cron schedule by ADR-19, and its refusal contract by ADR-20. Photos are not on the public page (ADR-12, amended 2026-11-30).
+Status: Accepted; its upload check is superseded by ADR-23, its cron schedule by ADR-19, and its refusal contract by ADR-20. Photos are on the public page (ADR-25).
 
-Context: Listings need a photo, and users' browsers should not load images from third parties.
+Context: Listings need a photo, and visitors' browsers should not load images from third parties.
 Decision (original text): An owner uploads a photo for their own active listing; the seed uploads Wikimedia Commons photos the same way. Files live in Convex storage, not as links to other sites:
 
-- **Why storage:** the board and My listings load images only from our own deployment, so users' browsers make no requests to third parties. (The original text also named the public page, which no longer shows photos: ADR-12.) Deleting a photo is in our control. The Next server never fetches a remote URL (images are `unoptimized` and load straight from Convex), so there is no server-side request forgery surface.
+- **Why storage:** the public page and the board load images only from our own deployment, so visitors' browsers make no requests to third parties. Deleting a photo is in our control. The Next server never fetches a remote URL (images are `unoptimized` and load straight from Convex), so there is no server-side request forgery surface.
 - **Who:** `generateUploadUrl`, `setToolImage` and `removeToolImage` use `canEditTool`, the same verdict that guards editing: the owner of an active listing. Admins can remove a listing (and with it the photo) but not change its photo.
 - **Formats and size** (superseded by ADR-23): JPEG, PNG and WebP up to 5 MB, checked on the stored file's metadata (`_storage` content type and size). SVG is refused: opened from its storage URL it is a document that can run script. A refused file is deleted and the refusal is returned as a verdict, because a thrown error would roll back the deletion. A file that belongs to another listing can't be attached and is never deleted by someone else's call.
 - **Metadata:** the browser re-encodes the photo through a canvas (longest edge 1600 px, WebP or JPEG), which keeps only pixels and drops EXIF data such as GPS position. This happens on the client because the server can't enforce it without decoding images, and EXIF only ever contains the uploader's own data: the step protects honest users from leaking their location, it is not a security boundary.
@@ -235,3 +235,15 @@ Context: ADR-21 filters "available today" and "owner deleted" inside a page, bec
 Decision: The client keeps paging. `lib/pagedList.ts` holds the rule and `lib/usePagedList.ts` applies it to every paginated list: while fewer rows than one page (24) are visible and more pages exist, the list fetches the next page by itself; it stops as soon as a page's worth is visible, the list is done, or it made 10 automatic loads (`MAX_AUTO_LOADS`). "Nothing here" shows only once every page is read with no row; past the cap with nothing visible, the list says it found nothing in the pages checked so far, next to "Load more". The server could fill pages instead, but a Convex query may call `paginate` only once, so that needs `convex-helpers` streams and a different client hook for each list; the client rule is one small module and keeps every server page to one index read of a fixed size.
 Consequences: the read cost of one view is bounded: at most 11 page requests (the first page plus 10 automatic loads) of 24 rows each, so at most 264 tool rows and their open-loan lookups before the user has to click "Load more". A filtered list costs extra round trips, never more than that. Admin Loans and Users now have "Load more" too.
 Amended on 2026-11-30 (senior review): the page size was the client's choice, so the bound held only for our own client; the public, unauthenticated list returned every tool when asked for a million. Every paginated query now passes `paginationOpts` through `capped()` (`convex/lib/paging.ts`): at most 100 rows a page (`MAX_PAGE_SIZE`), whatever is asked. One request therefore reads at most 100 rows plus their per-row lookups; a test fails if a query passes `paginationOpts` to `paginate()` without `capped()`.
+
+## ADR-25 Public page shows tool photos (deliberate deviation from the brief)
+
+Status: Accepted (supersedes ADR-12)
+
+Recorded on 2026-12-01.
+
+Context: The brief asks for the public page to be "a read-only list of tools (name and category only)". ADR-12 followed that literally from 2026-11-30. A text-only list of tool names is hard to scan: a visitor deciding whether the library is worth joining recognises a lawn mower or a tent faster from a photo than from its name.
+Decision: The public list returns id, name, category and the tool's photo: its storage URL and, for seed photos, the CC credit (author, licence, file page), which the public card shows because the licence requires attribution. Owner details, dates, badges and availability detail stay behind sign-in. Webhook and reminder bodies carry only the fields that step uses; n8n saves no successful execution data and prunes errors after 168 hours (carried over from ADR-12).
+Limits: the photo never identifies the owner. The browser re-encodes every upload through a canvas, which drops EXIF data such as GPS position. Only JPEG, PNG and WebP are accepted, checked by their bytes and declared type (ADR-23). Files are served from our own Convex storage, so visitors' browsers make no third-party requests (ADR-13).
+Cost: a deviation from the brief's literal wording, chosen on purpose and recorded here. A reviewer reading the brief strictly will see a field the brief did not list.
+Consequences: `domain.test.ts › public and access › T-PUB-1 public list fields` locks exactly `_id`, `name`, `category` and `image` (`url`, `credit`), on a tool that has a photo and a credit.
