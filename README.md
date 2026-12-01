@@ -49,7 +49,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    npm ci
    ```
 
-   Check: it ends with `added … packages` and no `npm ERR!`.
+   Check: it prints `added … packages` and no `npm ERR!`. npm 11 then adds notes that don't stop anything: a deprecated eslint, an audit summary, and two packages whose install scripts it skipped (esbuild and fsevents; neither is needed).
 
 3. **Clerk application.** In the [Clerk dashboard](https://dashboard.clerk.com), create a new application (it starts as a development instance), then open Configure → Integrations → Convex and activate it; that adds `"aud": "convex"` to the session token. Then open Configure → Sessions → Customize session token and add the `email` and `name` claims, so the claims read as below; this is how a new user reaches a local Convex without a webhook ([ADR-26](docs/DECISIONS.md#adr-26-a-user-row-is-created-from-the-session-token-when-no-webhook-arrives)).
 
@@ -69,7 +69,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    cp .env.example .env.local
    ```
 
-   Check: `grep -c '_test_' .env.local` prints `2` (the `pk_test_` and `sk_test_` keys).
+   Check: `grep -cE '^(NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_|CLERK_SECRET_KEY=sk_test_)' .env.local` prints `2`.
 
 5. **Convex, local.** In terminal 1, start a local Convex backend; no account is needed. Its first push waits until Convex knows the Clerk issuer, so in terminal 2 set it to the Frontend API URL from step 4.
 
@@ -81,7 +81,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    npx convex env set CLERK_JWT_ISSUER_DOMAIN https://YOUR-INSTANCE.clerk.accounts.dev
    ```
 
-   Check: terminal 1 prints `Convex functions ready!` and keeps running; `.env.local` now has `NEXT_PUBLIC_CONVEX_URL=http://127.0.0.1:3210`.
+   Check: terminal 1 first stops at "Environment variable CLERK_JWT_ISSUER_DOMAIN is used in auth config file but its value was not set", then, after the second command, prints `Convex functions ready!` and keeps running; `.env.local` now has `NEXT_PUBLIC_CONVEX_URL=http://127.0.0.1:3210`.
 
 6. **Shared secrets.** Generate the HMAC secrets and the mock inbox token in the Convex environment; nothing is printed or written to a file.
 
@@ -89,7 +89,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    node scripts/convex-secrets.mjs
    ```
 
-   Check: `npx convex env list` lists `APP_TIMEZONE`, `CLERK_JWT_ISSUER_DOMAIN`, `HMAC_SECRET_IN`, `HMAC_SECRET_OUT` and `MOCK_INBOX_TOKEN`.
+   Check: it prints `Set in Convex: HMAC_SECRET_OUT, HMAC_SECRET_IN, MOCK_INBOX_TOKEN, APP_TIMEZONE` (run again, it sets only what is missing).
 
 7. **n8n.** Write `n8n/.env` for local use (it generates the encryption key once), then start only the n8n container. The compose project is called `lendloop`.
 
@@ -101,7 +101,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    docker compose -f n8n/docker-compose.yml up -d n8n
    ```
 
-   Check: `docker compose -f n8n/docker-compose.yml ps` shows `lendloop-n8n-1` as `Up` (not `Restarting`).
+   Check: the first command prints `N8N_WF1_URL for Convex: http://127.0.0.1:5678/webhook/lendloop-events`, and `docker compose -f n8n/docker-compose.yml ps` shows `lendloop-n8n-1` as `Up` (not `Restarting`).
 
 8. **Point Convex at WF1.** Convex calls n8n on your machine directly.
 
@@ -117,7 +117,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    http://localhost:5678
    ```
 
-   Check: after the sign-up form, n8n shows its empty Overview.
+   Check: after the form, n8n asks optional "Customize n8n to you" questions (Get started works with none answered) and opens; http://localhost:5678/home/workflows shows an empty Overview.
 
 10. **Credentials and workflows.** Import the three credentials (read from the Convex environment) and WF0, WF1 and WF2. `--local` also fills every Config node with the local Convex and mock inbox URLs, so nothing is edited by hand.
 
@@ -127,13 +127,13 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
 
     Check: it prints `Config nodes set: Convex http://host.docker.internal:3211, notifier http://host.docker.internal:3211/mock-inbox`, and the n8n Overview lists LendLoop error handler, LendLoop request notify and LendLoop overdue reminders.
 
-11. **Publish, in this order.** An error workflow can be chosen only once it is published. Open **LendLoop error handler** and click Publish. Then open **LendLoop request notify**, choose Settings in the `…` menu, set Error workflow to LendLoop error handler, save, and click Publish; do the same for **LendLoop overdue reminders**.
+11. **Publish, in this order.** An error workflow can be chosen only once it is published. Open **LendLoop error handler** and click Publish, then Publish again in the dialog. Then open **LendLoop request notify**, choose Settings in the `…` menu next to its name, set "Error Workflow (to notify when this one errors)" to LendLoop error handler, Save, and Publish twice as before; do the same for **LendLoop overdue reminders**.
 
     ```text
     http://localhost:5678/home/workflows
     ```
 
-    Check: all three workflows show as published in the Overview.
+    Check: the Overview shows all three workflows as Published.
 
 12. **The app.** In terminal 3, start Next.js.
 
@@ -165,7 +165,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
     npx convex env remove ALLOW_TEST_HELPERS
     ```
 
-    Check: the public page shows the tools with photos and credits, and `npx convex env list` no longer lists `ALLOW_TEST_HELPERS`.
+    Check: the seed ends with a table of 10 users and their tools, the public page shows the tools with photos and credits, and `npx convex env get ALLOW_TEST_HELPERS` says it is not found.
 
 15. **Demo.** Follow the [Five-minute demo](#five-minute-demo).
 
@@ -180,7 +180,7 @@ Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/
 | Variable | Lives in | Set by |
 |---|---|---|
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | `.env.local` | you, step 4 |
-| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | `npx convex dev`, step 5 |
+| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local` | `npx convex dev`, step 5 (the app reads only the URL) |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex | you, step 5 |
 | `HMAC_SECRET_OUT`, `HMAC_SECRET_IN`, `MOCK_INBOX_TOKEN`, `APP_TIMEZONE` | Convex | `scripts/convex-secrets.mjs`, step 6 |
 | `N8N_WF1_URL` | Convex | you, step 8 (cloud: the tunnel URL) |
