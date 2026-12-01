@@ -1,7 +1,7 @@
 import { Webhook } from "svix";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "./_generated/api";
-import { setup } from "./test.helpers";
+import { api, internal } from "./_generated/api";
+import { expectCode, setup } from "./test.helpers";
 
 function webhookSecret() {
   const raw = new Uint8Array(24);
@@ -168,5 +168,56 @@ describe("clerk sync", () => {
     expect(response.status).toBe(200);
     const users = await t.run(async (ctx) => ctx.db.query("users").take(10));
     expect(users).toHaveLength(0);
+  });
+});
+
+// Locally, Clerk (in the cloud) cannot reach a local Convex, so no webhook
+// arrives. The first signed-in call creates the user from the session token,
+// whose email and name claims are added in Clerk (README, Quick start). The
+// webhook stays the source of updates and deletions (ADR-03, ADR-26).
+describe("provisioning without the webhook", () => {
+  const token = { subject: "user_local", issuer: "https://clerk.test", email: "local@example.test", name: "Lale Local" };
+
+  test("T-CLERK-8 the first signed-in call creates the user from the session token, and setRole finds it", async () => {
+    const t = setup();
+    const signedIn = t.withIdentity(token);
+    expect(await signedIn.query(api.users.me, {})).toBeNull();
+    await expectCode(signedIn.query(api.tools.list, { today: "2026-12-01", paginationOpts: { numItems: 10, cursor: null } }), "NOT_PROVISIONED");
+
+    await signedIn.mutation(api.users.ensure, {});
+    await signedIn.mutation(api.users.ensure, {});
+    expect(await signedIn.query(api.users.me, {})).toEqual({ name: "Lale Local", role: "user", trustedLender: false });
+    await t.mutation(internal.users.setRole, { email: "local@example.test", role: "admin" });
+    expect((await signedIn.query(api.users.me, {}))?.role).toBe("admin");
+    expect(await t.run(async (ctx) => (await ctx.db.query("users").collect()).length)).toBe(1);
+  });
+
+  test("T-CLERK-9 a session token without an email claim creates nothing and says what to configure", async () => {
+    const t = setup();
+    const signedIn = t.withIdentity({ subject: "user_local", issuer: "https://clerk.test" });
+    await expectCode(signedIn.mutation(api.users.ensure, {}), "NOT_PROVISIONED");
+    expect(await t.run(async (ctx) => ctx.db.query("users").collect())).toEqual([]);
+  });
+
+  test("T-CLERK-10 a webhook update still wins over a user created from the token", async () => {
+    const t = setup();
+    await t.withIdentity(token).mutation(api.users.ensure, {});
+    await t.mutation(internal.users.applyClerkEvent, {
+      svixId: "msg_update",
+      version: 1_700_000_000_000,
+      type: "user.updated",
+      data: { ...created.data, id: "user_local", email_addresses: [{ id: "em_1", email_address: "new@example.test" }] },
+    });
+    const row = await t.run(async (ctx) => ctx.db.query("users").withIndex("byExternalId", (q) => q.eq("externalId", "user_local")).unique());
+    expect(row?.email).toBe("new@example.test");
+  });
+
+  test("T-CLERK-11 a deleted user is not brought back by the token", async () => {
+    const t = setup();
+    await t.mutation(internal.users.applyClerkEvent, { svixId: "msg_delete", version: 1_700_000_000_000, type: "user.deleted", data: { id: "user_local" } });
+    await expectCode(t.withIdentity(token).mutation(api.users.ensure, {}), "NOT_PROVISIONED");
+    const row = await t.run(async (ctx) => ctx.db.query("users").withIndex("byExternalId", (q) => q.eq("externalId", "user_local")).unique());
+    expect(row).toMatchObject({ deletedAt: expect.any(Number) });
+    expect(row?.email).toBeUndefined();
   });
 });
