@@ -27,6 +27,15 @@ export function hostValues(target) {
   return { N8N_HOST: target, N8N_PROTOCOL: "https", N8N_WEBHOOK_URL: `https://${target}/`, N8N_PROXY_HOPS: "1" };
 }
 
+/**
+ * The N8N_WF1_URL Convex needs. A local Convex calls n8n on 127.0.0.1 (README
+ * step 8); n8n's own URL stays localhost, the only host its cookie accepts on
+ * plain HTTP.
+ */
+export function wf1Url(target) {
+  return target === "localhost" ? "http://127.0.0.1:5678/webhook/lendloop-events" : `https://${target}/webhook/lendloop-events`;
+}
+
 /** Fills `example` with `values`, keeping an existing encryption key. */
 export function renderEnv(example, values, existing = "") {
   const kept = /^N8N_ENCRYPTION_KEY=(\S+)$/m.exec(existing)?.[1];
@@ -81,7 +90,7 @@ function main(argv) {
   writeFileSync(out, renderEnv(readFileSync(examplePath, "utf8"), hostValues(target), existing), { mode: 0o600 });
   const values = hostValues(target);
   console.log(`Wrote ${out} for ${values.N8N_WEBHOOK_URL}`);
-  console.log(`N8N_WF1_URL for Convex: ${values.N8N_WEBHOOK_URL}webhook/lendloop-events`);
+  console.log(`N8N_WF1_URL for Convex: ${wf1Url(target)}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2));
