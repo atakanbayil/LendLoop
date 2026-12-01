@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { plan, SECRETS } from "./convex-secrets.mjs";
 import { configure, configValues, credentials, WORKFLOWS } from "./n8n-import.mjs";
-import { COMPOSE_PROJECT, hostValues, renderEnv, tunnelHost, tunnelLogsCommand } from "./n8n-env.mjs";
+import { COMPOSE_PROJECT, hostValues, renderEnv, tunnelHost, tunnelLogsCommand, wf1Url } from "./n8n-env.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const example = readFileSync(join(root, "n8n", ".env.example"), "utf8");
@@ -44,6 +44,11 @@ describe("scripts/n8n-env.mjs", () => {
   test("reads the host from the tunnel logs and refuses anything that is not a host", () => {
     expect(tunnelHost("INF |  https://quiet-river-12.trycloudflare.com  |")).toBe("quiet-river-12.trycloudflare.com");
     expect(() => hostValues("evil.com/; rm -rf")).toThrow();
+  });
+
+  test("prints the N8N_WF1_URL that README step 8 sets: 127.0.0.1 locally, the tunnel host otherwise", () => {
+    expect(wf1Url("localhost")).toBe("http://127.0.0.1:5678/webhook/lendloop-events");
+    expect(wf1Url("quiet-river-12.trycloudflare.com")).toBe("https://quiet-river-12.trycloudflare.com/webhook/lendloop-events");
   });
 
   test("stops instead of guessing when the tunnel logs hold no URL or more than one", () => {
