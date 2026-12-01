@@ -23,7 +23,17 @@ import { readError, type Refusal } from "@/lib/errors";
 import { usePagedList } from "@/lib/usePagedList";
 import { useToday } from "@/lib/useToday";
 
-const tabs = ["Loans", "Listings", "Users", "Automation"] as const;
+const tabs = ["Loans", "Listings", "Users", "Automation", "Audit"] as const;
+
+/** How the Audit tab words each recorded change (ADR-27). */
+function describeChange(entry: { action: string; targetName: string | null; from: string | null; to: string | null; detail: string | null }) {
+  const target = entry.targetName ?? "Unknown";
+  if (entry.action === "role.changed") return `changed ${target}'s role from ${entry.from} to ${entry.to}`;
+  if (entry.action === "lender.trust_changed") {
+    return entry.to === "true" ? `marked ${target} a Trusted Lender` : `removed Trusted Lender from ${target}`;
+  }
+  return `removed the listing ${target}${entry.detail ? `: "${entry.detail}"` : ""}`;
+}
 const statuses = ["requested", "approved", "declined", "cancelled", "expired", "returned"] as const;
 
 export function AdminClient() {
@@ -62,6 +72,7 @@ function AdminConsole() {
   const noProblems = [failedEvents, failedReminders, uncertainReminders].every((list) => list.empty);
   // Recomputed on every render; useToday re-renders at least every 30 s.
   const missedRun = health !== undefined && clock !== undefined && isRunMissed(minutesOfDay(clock.timeZone), health.finishedToday);
+  const audit = usePagedList(api.admin.auditLog, tab === "Audit" ? {} : "skip", 20);
   const removeListing = useMutation(api.admin.removeListing);
   const setTrusted = useMutation(api.admin.setTrustedLender);
 
@@ -219,6 +230,26 @@ function AdminConsole() {
               Last run {health.lastRun.runId} on {health.lastRun.date}
             </p>
           ) : null}
+        </section>
+      ) : null}
+      {tab === "Audit" ? (
+        <section className="grid gap-3">
+          <p className="text-sm text-stone-700">Role changes, Trusted Lender changes and listing removals, newest first. Entries can&apos;t be edited or deleted from the app.</p>
+          {audit.status === "LoadingFirstPage" ? <p className="text-stone-700">Loading the audit log…</p> : null}
+          {audit.empty ? <p className="text-stone-700">No privileged changes yet.</p> : null}
+          <ol className="grid gap-2">
+            {audit.results.map((entry) => (
+              <li key={entry._id} className="rounded-lg border border-stone-200 bg-white p-3 text-sm">
+                <time className="text-stone-600" dateTime={new Date(entry.at).toISOString()}>
+                  {new Date(entry.at).toLocaleString()}
+                </time>
+                <p className="break-words text-stone-900">
+                  <span className="font-medium">{entry.actorName ?? "Unknown"}</span> {describeChange(entry)}
+                </p>
+              </li>
+            ))}
+          </ol>
+          <LoadMore status={audit.status} loadMore={audit.loadMore} step={20} />
         </section>
       ) : null}
     </main>

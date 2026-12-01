@@ -171,7 +171,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
 
 ## Five-minute demo
 
-Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as `owner+clerk_test@example.com` in one browser and as `borrower+clerk_test@example.com` in another (or a private window); the code is 424242. The borrower requests one of the owner's tools; the owner approves it on Incoming. Both activity lines show the notification, and so does the admin Loans tab. The mail itself is in the mock inbox: `npx convex dashboard`, then Data → mockInbox. An admin marks the owner as a Trusted Lender.
+Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as `owner+clerk_test@example.com` in one browser and as `borrower+clerk_test@example.com` in another (or a private window); the code is 424242. The borrower requests one of the owner's tools; the owner approves it on Incoming. Both activity lines show the notification, and so does the admin Loans tab. The mail itself is in the mock inbox: `npx convex dashboard`, then Data → mockInbox. An admin marks the owner as a Trusted Lender; the admin Audit tab then shows who did it and when.
 
 ## Environment variables
 
@@ -213,6 +213,7 @@ Added although the assignment does not ask for them, each kept small:
 
 - Convex and n8n sign the calls between them with HMAC-SHA256 over the raw body, one secret per direction: Convex → WF1, and WF2 → the `/reminders` routes. The receiver rejects a bad signature or a timestamp outside 300 seconds, and a repeated `requestId` within 10 minutes returns the stored response. The notifier step reaches the mock inbox with a bearer token instead, and Clerk's webhook is signed by Svix; [Security](docs/SECURITY.md) lists each endpoint.
 - Secrets live in `.env.local`, the Convex environment, and n8n credentials, never in the repository. `npm run scan:secrets` and `npm run scan:secrets:history` check the files and the history.
+- Role changes, Trusted Lender changes and admin listing removals each write an append-only audit row in the same transaction: who, what, before and after, when ([ADR-27](docs/DECISIONS.md#adr-27-privileged-changes-are-recorded-in-an-append-only-audit-log)).
 - Every public Convex function is built from a wrapper that checks who is calling, and every loan and listing change runs its policy check. The UI shows the same verdicts the server enforces. A new user's row is built only from the Clerk-signed session token, never from what the browser sends.
 - The public page shows tool names, categories and photos, never owners, dates or badges. Photos there are a deliberate deviation from the brief (ADR-25), bounded for privacy: the browser re-encodes every upload, which strips EXIF data such as GPS position, and nothing on the card identifies the owner. Owners upload photos for their own listings (JPEG, PNG or WebP up to 5 MB, no SVG, checked by their bytes), served from Convex storage and deleted when no listing uses them. Event and reminder emails carry the recipient's email address, the tool name, and the dates, and no names. Admin user lists omit email. n8n keeps no successful executions and prunes failed ones after 7 days. A deleted Clerk user keeps only a tombstone.
 
