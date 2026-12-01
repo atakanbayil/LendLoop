@@ -159,4 +159,22 @@ describe("notifier → mock inbox", () => {
     expect((await send("Bearer test-mock-token")).status).toBe(200);
     expect(await t.run(async (ctx) => (await ctx.db.query("mockInbox").collect()).length)).toBe(1);
   });
+
+  test("/mock-inbox is switched off by leaving MOCK_INBOX_TOKEN unset: it answers 404 and stores nothing", async () => {
+    const t = setup();
+    delete process.env.MOCK_INBOX_TOKEN;
+    try {
+      for (const authorization of ["", "Bearer ", "Bearer undefined", "Bearer test-mock-token"]) {
+        const response = await t.fetch("/mock-inbox", {
+          method: "POST",
+          headers: { authorization, "idempotency-key": "err:43", "content-type": "application/json" },
+          body: JSON.stringify({ to: "ops@example.test", subject: "s", text: "x" }),
+        });
+        expect(response.status).toBe(404);
+      }
+      expect(await t.run(async (ctx) => (await ctx.db.query("mockInbox").collect()).length)).toBe(0);
+    } finally {
+      process.env.MOCK_INBOX_TOKEN = "test-mock-token";
+    }
+  });
 });
