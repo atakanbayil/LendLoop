@@ -142,6 +142,21 @@ export const sendEvent = internalAction({
   },
 });
 
+/**
+ * The reason a send failed, as an admin should read it. The workpool hands a
+ * retryable failure over as the runtime prints it, "Uncaught Error: notifier 500"
+ * followed by the stack ("at handler (../../convex/outbox.ts:140:24)"); only the
+ * message is kept. A NonRetryableError already arrives as its bare message.
+ */
+export function failureReason(error: string): string {
+  const message = error
+    .split("\n")[0]
+    .replace(/^Uncaught \w*Error: /, "")
+    .replace(/\s+at \S+ \([^)]*\)$/, "")
+    .trim();
+  return message || "unknown error";
+}
+
 export const onSendComplete = internalMutation({
   args: vOnCompleteValidator(v.object({ eventId: v.string() })),
   handler: async (ctx, args) => {
@@ -164,7 +179,7 @@ export const onSendComplete = internalMutation({
       });
       return;
     }
-    const error = args.result.error ?? "";
+    const error = failureReason(args.result.error ?? "");
     if (error.startsWith("recipient")) {
       await ctx.db.patch(row._id, {
         status: "skipped",

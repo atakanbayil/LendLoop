@@ -2,6 +2,7 @@ import type { WorkId } from "@convex-dev/workpool";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import * as adminModule from "./admin";
+import { failureReason } from "./outbox";
 import { addDays, appToday } from "./lib/dates";
 import { seedUser, setup } from "./test.helpers";
 import wf1 from "../n8n/wf1-request-notify.json";
@@ -118,6 +119,26 @@ describe("outbox", () => {
     const row = await t.run(async (ctx) => ctx.db.get(event._id));
     expect(row?.status).toBe("skipped");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("T-INT-16 a failed event stores the reason, not the runtime's prefix and stack", async () => {
+    const t = setup();
+    const { event } = await requested(t);
+    const printed = "Uncaught Error: notifier 500\n    at handler (../../convex/outbox.ts:140:24)\n";
+    await finish(t, event.eventId, { kind: "failed", error: printed });
+    const row = await t.run(async (ctx) => ctx.db.get(event._id));
+    expect(row).toMatchObject({ status: "failed", lastError: "notifier 500" });
+  });
+
+  test.each([
+    ["Uncaught Error: notifier 500 at handler (../../convex/outbox.ts:140:24)", "notifier 500"],
+    ["Uncaught Error: fetch failed\n    at handler (../../convex/outbox.ts:134:12)", "fetch failed"],
+    ["Uncaught TypeError: x is not a function", "x is not a function"],
+    ["recipient deleted", "recipient deleted"],
+    ["notifier 401", "notifier 401"],
+    ["", "unknown error"],
+  ])("failureReason(%j) is %j", (printed, reason) => {
+    expect(failureReason(printed)).toBe(reason);
   });
 
   test("T-INT-6 an event that is already sent does not fetch", async () => {

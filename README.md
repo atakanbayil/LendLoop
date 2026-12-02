@@ -117,7 +117,7 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
    http://localhost:5678
    ```
 
-   Check: after the form, n8n asks optional "Customize n8n to you" questions (Get started works with none answered) and opens; http://localhost:5678/home/workflows shows an empty Overview.
+   Check: after the form, n8n asks optional "Customize n8n to you" questions (Get started works with none answered), may offer a free license (Skip), and opens; http://localhost:5678/home/workflows lists no workflows yet.
 
 10. **Credentials and workflows.** Import the three credentials (read from the Convex environment) and WF0, WF1 and WF2, then publish them, the error handler first. `--local` also fills every Config node with the local Convex and mock inbox URLs, so nothing is edited by hand. WF1 and WF2 already name the error handler as their error workflow, and WF2's schedule takes the Convex `APP_TIMEZONE`.
 
@@ -163,7 +163,35 @@ Run every command from the repository root, in three terminals: terminal 1 runs 
 
 ## Five-minute demo
 
-Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as `owner+clerk_test@example.com` in one browser and as `borrower+clerk_test@example.com` in another (or a private window); the code is 424242. The borrower requests one of the owner's tools; the owner approves it on Incoming. Both activity lines show the notification, and so does the admin Loans tab. The mail itself is in the mock inbox: `npx convex dashboard`, then Data → mockInbox. An admin marks the owner as a Trusted Lender; the admin Audit tab then shows who did it and when.
+Open the public page and confirm it shows tool names, categories and photos, with no owner details. Sign in as `owner+clerk_test@example.com` in one browser and as `borrower+clerk_test@example.com` in another (or a private window); the code is 424242. The borrower requests one of the owner's tools, starting tomorrow or later; the owner approves it on Incoming, and the row says why it can't be marked returned yet, the same verdict the server enforces ([INV-07](docs/INVARIANTS.md)). Both activity lines show the notification, and so does the admin Loans tab. The mail itself is in the mock inbox: `npx convex dashboard`, then Data → mockInbox. An admin marks the owner as a Trusted Lender; the admin Audit tab then shows who did it and when.
+
+On a fresh setup after 10:30, the admin Automation tab says "Today's reminder run has not finished." WF2 runs at 09:00 and hasn't run today, and that warning is deliberate (T-OPS-1). Running WF2 once, as below, clears it.
+
+**Overdue reminders (WF2).** WF2 runs every morning at 09:00. To see it now, make a loan overdue and run WF2 by hand. Step 13 switched the test helpers off, so switch them on for this:
+
+```bash
+npx convex env set ALLOW_TEST_HELPERS true
+```
+
+Find the approved loan's id:
+
+```bash
+npx convex data loans --limit 5
+```
+
+Move its dates into the past: replace `LOAN_ID`, and `START` and `END` with dates as `YYYY-MM-DD`, where `END` is before today. The command prints nothing.
+
+```bash
+npx convex run testing:setLoanDates '{"loanId":"LOAN_ID","startDate":"START","endDate":"END"}'
+```
+
+In n8n, open LendLoop overdue reminders and press Execute. The mock inbox gets `Please return …` with the Idempotency-Key `rem:<loanId>:<today>`, admin Loans shows `Reminder sent`, and the Automation tab shows the last run. Close the success message, which covers the button, and press Execute again: no second mail, and the newest row of `npx convex data automationRuns --limit 2` has `due` 0 and `sent` 0 ([ADR-07](docs/DECISIONS.md)). Then switch the helpers off again:
+
+```bash
+npx convex env remove ALLOW_TEST_HELPERS
+```
+
+**A failing workflow (WF0).** [T-OPS-2](scripts/live/README.md) points WF1 at a dead notifier for a moment. A new request then fails four times: the requester's line says `Notification failed`, the admin Automation tab lists the failed event, and WF0 mails `ops@example.test` once per failed attempt with the workflow, execution id, node and error. `node scripts/n8n-import.mjs --local --workflows` puts WF1 back; the failed event is not sent again.
 
 ## Environment variables
 
@@ -188,7 +216,7 @@ Descriptions are in [`.env.example`](.env.example) and [`n8n/.env.example`](n8n/
 
 ## Trade-offs
 
-WF1 answers after the email is sent, so a Convex action waits a few seconds. The notifier must honour `Idempotency-Key` (Resend and the mock inbox do); retries and re-claims rely on it. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab; there is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 pages through the overdue loans 100 at a time, up to 30 pages (3,000 reminders) in one run, and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. On a local Convex, a user's email changes made in Clerk don't arrive, because the webhook can't reach it (ADR-26).
+WF1 answers after the email is sent, so a Convex action waits a few seconds. The notifier must honour `Idempotency-Key` (Resend and the mock inbox do); retries and re-claims rely on it. An event that still fails after four attempts stays `failed` and is listed in the admin Automation tab. WF0 reports every failed attempt, so one such event sends four ops alerts. There is no resend button, because Resend forgets keys after 24 hours and a late resend could mail twice. A repeated `requestId` inside 10 minutes returns the stored response. WF2 pages through the overdue loans 100 at a time, up to 30 pages (3,000 reminders) in one run, and fails visibly when more remain. The app has one timezone. The n8n signature compare is a fixed-length loop. On a local Convex, a user's email changes made in Clerk don't arrive, because the webhook can't reach it (ADR-26).
 
 ## Beyond the brief
 
@@ -300,6 +328,8 @@ With Resend, `notifyUrl` is `https://api.resend.com/emails`; `opsAddress` and `f
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
+| Each `npx convex` command takes about 75 seconds, and the seed takes many minutes | The Convex CLI waits for its error-reporting host (Sentry), which your network can't reach | Run `export CI=1` in terminals 1 and 2, then run the command again. It switches off the CLI's error reporting. |
+| A click in n8n does nothing | A license offer, survey or tip dialog is in front | Skip or close the dialog, then click again. |
 | n8n shows a "secure cookie" page | n8n opened over plain HTTP on a host other than `localhost` (for example `127.0.0.1`), or in Safari | Open `http://localhost:5678` in Chrome or Firefox. Don't switch the cookie check off. |
 | `n8n-import.mjs` stops at `Cannot publish workflow: Credential … no longer exists` | The workflows were imported without their credentials (`--workflows` on a fresh n8n) | Run `node scripts/n8n-import.mjs --local` without `--workflows`; it imports the credentials first. |
 | `npx convex dev` stops at its first push | `CLERK_JWT_ISSUER_DOMAIN` is not set | In terminal 2: `npx convex env set CLERK_JWT_ISSUER_DOMAIN https://YOUR-INSTANCE.clerk.accounts.dev` (step 5). |
@@ -309,6 +339,6 @@ With Resend, `notifyUrl` is `https://api.resend.com/emails`; `opsAddress` and `f
 | A new user isn't in Convex, or `users:setRole` says `NOT_FOUND` | The session token has no email claim, or the user hasn't opened a signed-in page yet | Add the claims from step 3, sign out and in again, open http://localhost:3000/tools, then run `setRole`. The page shows the reason if setup is refused. |
 | `npm run seed` refuses | `ALLOW_TEST_HELPERS` is not `true`, Convex is not local, or the Clerk key is not `sk_test_` | Step 13's first command; the local Convex from step 5; the development keys from step 4. |
 | Signed in, but pages stay on "Loading…" or Convex reports the user as signed out | The Clerk Convex integration is off (no `aud: convex`), or `CLERK_JWT_ISSUER_DOMAIN` points at another instance | Activate the integration (step 3) and check the issuer (step 5). |
-| Containers or data from another setup appear | Another compose project shares the names | This compose file names its project `lendloop`; `docker compose ls` lists the projects. Versions before it used the folder name, `n8n`. |
+| Containers or data from another setup appear | Another compose project shares the names | This compose file names its project `lendloop`; `docker compose ls` lists the projects. Versions before it used the folder name, `n8n`. Two clones on one machine share that project and its `lendloop_n8n_data` volume, so `down -v` in one deletes the other's n8n data: run one setup at a time. |
 | Cloud only: WF1 calls fail after a restart | The quick tunnel got a new URL | Repeat [Optional: Convex in the cloud](#optional-convex-in-the-cloud) step 3. |
 | n8n's log says "Python 3 is missing" or prints deprecation warnings | n8n's optional Python runner and upstream notices | Harmless for LendLoop; nothing to do. |
